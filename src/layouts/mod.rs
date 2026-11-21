@@ -9,7 +9,7 @@
  * - [Table Layout](table::Table)
  * - [Taffy Layout](taffy_layout::PdfTaffyLayout) (Requires the `taffy` feature) will allow you to create flex boxes and grid layouts
  *
-*/
+ */
 use thiserror::Error;
 
 mod layout_type;
@@ -51,8 +51,8 @@ pub mod taffy_crate {
         pub use taffy::style::{FlexDirection, FlexWrap};
 
         pub use taffy::style::{
-            GridAutoFlow, GridPlacement, GridTrackRepetition, MaxTrackSizingFunction,
-            MinTrackSizingFunction, NonRepeatedTrackSizingFunction, TrackSizingFunction,
+            GridAutoFlow, GridPlacement, GridTemplateComponent, GridTemplateRepetition,
+            MaxTrackSizingFunction, MinTrackSizingFunction, RepetitionCount, TrackSizingFunction,
         };
         pub use taffy::style_helpers::{
             TaffyGridLine, TaffyGridSpan, evenly_sized_tracks, flex, fr, line, minmax, repeat, span,

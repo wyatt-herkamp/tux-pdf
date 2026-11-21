@@ -1,4 +1,4 @@
-use taffy::Dimension;
+use taffy::LengthPercentageAuto;
 
 #[derive(Debug, Clone)]
 pub struct TaffyGridBuilder(taffy::style::Style);
@@ -21,12 +21,12 @@ impl TaffyGridBuilder {
         Self::default()
     }
 
-    pub fn with_min_size(mut self, min_size: impl Into<taffy::Size<Dimension>>) -> Self {
+    pub fn with_min_size(mut self, min_size: impl Into<taffy::Size<LengthPercentageAuto>>) -> Self {
         self.0.min_size = min_size.into();
         self
     }
 
-    pub fn with_max_size(mut self, max_size: impl Into<taffy::Size<Dimension>>) -> Self {
+    pub fn with_max_size(mut self, max_size: impl Into<taffy::Size<LengthPercentageAuto>>) -> Self {
         self.0.max_size = max_size.into();
         self
     }

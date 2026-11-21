@@ -56,8 +56,7 @@ pub(crate) mod tests {
         let mut doc = crate::document::PdfDocument::new(name);
         doc.metadata.info.author = Some("tux-pdf tests".to_string());
         doc.metadata.info.creator = Some("tux-pdf tests".to_string());
-        doc.metadata.info.creation_date =
-            Some(time::OffsetDateTime::now_local().unwrap_or(time::OffsetDateTime::now_utc()));
+        doc.metadata.info.creation_date = Some(jiff::ZonedDateTime::now());
         doc
     }
 

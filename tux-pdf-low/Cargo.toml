@@ -14,13 +14,11 @@ indexmap = "2"
 tracing.workspace = true
 
 
-time.workspace = true
-chrono.workspace = true
 
 derive_more.workspace = true
 
 flate2 = { version = "1", optional = true }
-weezl = { version = "0.1", optional = true }
+weezl = { version = "0.2", optional = true }
 
 [dev-dependencies]
 anyhow = "1"

@@ -1,5 +1,5 @@
+use jiff::ZonedDateTime;
 use strum::{Display, EnumString};
-use time::OffsetDateTime;
 use tux_pdf_low::types::{Dictionary, Object, ObjectId};
 
 use crate::{
@@ -41,11 +41,11 @@ pub struct PdfDocumentInfo {
     /// PDF document version
     pub version: Option<i32>,
     /// Creation date of the document
-    pub creation_date: Option<OffsetDateTime>,
+    pub creation_date: Option<ZonedDateTime>,
     /// Modification date of the document
-    pub modification_date: Option<OffsetDateTime>,
+    pub modification_date: Option<ZonedDateTime>,
     /// Creation date of the metadata
-    pub metadata_date: Option<OffsetDateTime>,
+    pub metadata_date: Option<ZonedDateTime>,
     /// PDF Standard
     pub conformance: PdfConformance,
     /// PDF document title

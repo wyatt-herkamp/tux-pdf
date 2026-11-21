@@ -252,8 +252,8 @@ mod tests {
                 display: taffy::Display::Grid,
                 grid_template_columns: vec![fr(50.0), fr(50.0)],
                 grid_template_rows: vec![fr(50.0), fr(50.0)],
-                align_content: Some(taffy::AlignContent::Center),
-                justify_content: Some(taffy::JustifyContent::Center),
+                align_content: taffy::AlignContent::CENTER,
+                justify_content: taffy::JustifyContent::CENTER,
                 ..Default::default()
             },
             A4,
@@ -282,7 +282,7 @@ mod tests {
             TaffyStyle {
                 grid_column: span(1),
                 grid_row: line(2),
-                align_self: Some(taffy::AlignSelf::Center),
+                align_self: Some(taffy::AlignSelf::CENTER),
                 ..Default::default()
             },
         );
@@ -296,7 +296,7 @@ mod tests {
             TaffyStyle {
                 grid_column: span(1),
                 grid_row: line(2),
-                align_self: Some(taffy::AlignSelf::End),
+                align_self: Some(taffy::AlignSelf::END),
                 ..Default::default()
             },
         );
@@ -321,7 +321,7 @@ mod tests {
         let mut grid = PdfTaffyLayout::new(
             TaffyStyle {
                 display: taffy::Display::Flex,
-                justify_content: Some(taffy::AlignContent::SpaceBetween),
+                justify_content: taffy::AlignContent::SPACE_BETWEEN,
                 size: A4.into(),
 
                 padding: taffy::Rect {
@@ -342,7 +342,7 @@ mod tests {
                 ..Default::default()
             }),
             TaffyStyle {
-                align_content: Some(taffy::AlignContent::SpaceBetween),
+                align_content: taffy::AlignContent::SPACE_BETWEEN,
                 padding: taffy::Rect {
                     top: taffy::LengthPercentage::length(0f32),
                     bottom: taffy::LengthPercentage::length(10f32),
@@ -360,7 +360,7 @@ mod tests {
                 ..Default::default()
             }),
             TaffyStyle {
-                align_content: Some(taffy::AlignContent::SpaceBetween),
+                align_content: taffy::AlignContent::SPACE_BETWEEN,
                 padding: taffy::Rect {
                     top: taffy::LengthPercentage::length(0f32),
                     bottom: taffy::LengthPercentage::length(10f32),

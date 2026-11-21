@@ -1,5 +1,5 @@
 mod test_utils;
-use chrono::Local;
+use jiff::ZonedDateTime;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use test_utils::{destination_dir, fonts_dir};
 use tux_pdf::{
@@ -141,8 +141,8 @@ fn table_test_large_column_but_limited_space() -> anyhow::Result<()> {
         ..Default::default()
     };
     let mut random = StdRng::from_rng(&mut rand::rng());
-    let timestamp = Local::now().to_string();
-    let short_timestamp = Local::now().format("%Y-%m-%d %H:%M").to_string();
+    let timestamp = ZonedDateTime::now().to_string();
+    let short_timestamp = ZonedDateTime::now().strftime("%Y-%m-%d %H:%M").to_string();
     let mut actual_rows = Vec::new();
     for number in 0..50 {
         let location = if random.random_bool(0.5) {

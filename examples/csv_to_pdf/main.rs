@@ -60,8 +60,7 @@ fn main() -> anyhow::Result<()> {
 
     doc.metadata.info.producer = Some("tux-pdf/examples/cvs-to-pdf".to_string());
     doc.metadata.info.author = Some("tux-pdf/examples/cvs-to-pdf".to_string());
-    doc.metadata.info.creation_date =
-        Some(time::OffsetDateTime::now_local().unwrap_or(time::OffsetDateTime::now_utc()));
+    doc.metadata.info.creation_date = Some(jiff::ZonedDateTime::now());
 
     let roboto_font = StaticTtfFace::from_slice(ROBOTO_FONT, 0)?;
     let roboto = doc.font_map().register_external_font(roboto_font)?;

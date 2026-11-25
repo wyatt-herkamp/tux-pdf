@@ -68,6 +68,8 @@ operation_keys!(
     RestoreGraphicsState => "Q",
     /// Set Line Width
     SetLineWidth => "w",
+    /// Set Line Dash Pattern
+    SetLineDash => "d",
     /// Current Transformation Matrix
     CurrentTransformationMatrix => "cm",
     /// Render a xobject

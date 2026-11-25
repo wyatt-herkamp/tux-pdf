@@ -1,4 +1,5 @@
 use crate::LowTuxPdfError;
+use crate::types::Object;
 
 use super::{
     DictionaryIoWriter, DictionaryType, PdfObjectType, PdfType, WritableDictionary,
@@ -67,12 +68,58 @@ impl<Content: PdfType, D> Stream<D, Content> {
         }
     }
 }
+/// Streams smaller than this gain nothing from compression once the filter entry is added.
+const MIN_COMPRESSION_SIZE: usize = 64;
+
+/// Flate-compresses `raw`, returning `None` when the `flate2` feature is disabled or the data is too small.
+fn compress_bytes(raw: &[u8]) -> Result<Option<Vec<u8>>, LowTuxPdfError> {
+    if raw.len() < MIN_COMPRESSION_SIZE {
+        return Ok(None);
+    }
+    #[cfg(feature = "flate2")]
+    {
+        use std::io::Write;
+        let mut encoder = flate2::write::ZlibEncoder::new(
+            Vec::with_capacity(raw.len() / 2),
+            flate2::Compression::default(),
+        );
+        encoder.write_all(raw)?;
+        Ok(Some(encoder.finish()?))
+    }
+    #[cfg(not(feature = "flate2"))]
+    {
+        Ok(None)
+    }
+}
+fn write_stream_body<W: std::io::Write>(writer: &mut W, body: &[u8]) -> Result<(), LowTuxPdfError> {
+    writer.write_all(b"\n")?;
+    writer.write_all(b"stream\n")?;
+    writer.write_all(body)?;
+    writer.write_all(b"\nendstream")?;
+    Ok(())
+}
+impl<Content: PdfType> Stream<Dictionary, Content> {
+    fn compressed_body(&self) -> Result<Option<Vec<u8>>, LowTuxPdfError> {
+        if !self.allows_compression || self.dictionary.get("Filter").is_some() {
+            return Ok(None);
+        }
+        let mut raw = Vec::with_capacity(self.content.size_hint());
+        self.content.write_borrowed(&mut raw)?;
+        compress_bytes(&raw)
+    }
+}
 impl<Content: PdfType> PdfObjectType for Stream<Dictionary, Content> {
     fn encode<W>(mut self, writer: &mut W) -> Result<(), crate::LowTuxPdfError>
     where
         W: std::io::Write,
         Self: Sized,
     {
+        if let Some(compressed) = self.compressed_body()? {
+            self.dictionary.set("Filter", Object::name("FlateDecode"));
+            self.dictionary.set("Length", compressed.len() as i64);
+            self.dictionary.encode(writer)?;
+            return write_stream_body(writer, &compressed);
+        }
         self.dictionary
             .set("Length", self.content.size_hint() as i64);
         self.dictionary.encode(writer)?;
@@ -87,6 +134,13 @@ impl<Content: PdfType> PdfObjectType for Stream<Dictionary, Content> {
     where
         W: std::io::Write,
     {
+        if let Some(compressed) = self.compressed_body()? {
+            let mut dictionary = self.dictionary.clone();
+            dictionary.set("Filter", Object::name("FlateDecode"));
+            dictionary.set("Length", compressed.len() as i64);
+            dictionary.encode(writer)?;
+            return write_stream_body(writer, &compressed);
+        }
         self.dictionary.encode_borrowed(writer)?;
         writer.write_all(b"\n")?;
         writer.write_all(b"stream\n")?;

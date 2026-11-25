@@ -116,6 +116,7 @@ impl From<GridStyleGroup> for GraphicStyles {
     fn from(value: GridStyleGroup) -> Self {
         Self {
             line_width: value.border_width,
+            dash: None,
             fill_color: value.background_color,
             outline_color: value.border_color,
         }
@@ -125,6 +126,7 @@ impl From<&GridStyleGroup> for GraphicStyles {
     fn from(value: &GridStyleGroup) -> Self {
         Self {
             line_width: value.border_width,
+            dash: None,
             fill_color: value.background_color.clone(),
             outline_color: value.border_color.clone(),
         }

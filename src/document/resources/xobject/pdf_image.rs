@@ -6,13 +6,14 @@
  * I have all features disabled for the `image` crate as I just need the Decoder type and the DynamicImage type.
  *
  * If you would like to add images add the image crate to your `Cargo.toml` file.
-*/
+ */
 use image::{ColorType, DynamicImage, GenericImageView, ImageDecoder};
 use tux_pdf_low::{
     dictionary,
     types::{Object, ObjectId, Stream},
 };
 use utils::pull_alpha_out_of_rgb;
+pub mod jpeg;
 mod utils;
 use crate::{
     TuxPdfError,
@@ -45,6 +46,36 @@ impl PdfXObjectImage {
         let (image, mask) = PdfXObjectImageData::process_image(color_type, image_data, dim)?;
         Ok(PdfXObjectImage { image, mask })
     }
+    /// Embed already-encoded JPEG data without decoding it. The bytes are written with `/DCTDecode`.
+    pub fn from_jpeg_bytes(data: Vec<u8>) -> Result<Self, TuxPdfError> {
+        let info = jpeg::read_jpeg_info(&data)?;
+        let color_space = match info.components {
+            1 => ColorSpace::Greyscale,
+            3 => ColorSpace::Rgb,
+            _ => ColorSpace::Cmyk,
+        };
+        let bits_per_component = match info.bits_per_component {
+            16 => ColorBits::Bit16,
+            _ => ColorBits::Bit8,
+        };
+        Ok(PdfXObjectImage {
+            image: PdfXObjectImageData {
+                size: Size {
+                    width: Px(info.width as i64),
+                    height: Px(info.height as i64),
+                },
+                color_space,
+                bits_per_component,
+                interpolate: true,
+                image_data: data,
+                image_filter: Some(ImageFilter::DCT),
+                smask: None,
+                clipping_bbox: None,
+                invert_cmyk: info.components == 4 && info.adobe,
+            },
+            mask: None,
+        })
+    }
     /// Load an image from a dynamic image
     pub fn load_from_dynamic_image(image: DynamicImage) -> Result<Self, TuxPdfError> {
         let color_type = image.color();
@@ -73,6 +104,8 @@ pub struct PdfXObjectImageData {
     /// Required bounds to clip the image, in unit space
     /// Default value: Identity matrix (`[1 0 0 1 0 0]`) - used when value is `None`
     pub clipping_bbox: Option<CurTransMat>,
+    /// Adobe CMYK JPEGs store inverted channel values and need a `/Decode [1 0 1 0 1 0 1 0]` array.
+    pub invert_cmyk: bool,
 }
 impl PdfXObjectImageData {
     /// Internal function to process image data
@@ -104,6 +137,7 @@ impl PdfXObjectImageData {
             image_filter: None,
             clipping_bbox: None,
             smask: None,
+            invert_cmyk: false,
         };
         let img_mask = smask_data.map(|smask| PdfXObjectImageData {
             size,
@@ -114,6 +148,7 @@ impl PdfXObjectImageData {
             image_filter: None,
             clipping_bbox: None,
             smask: None,
+            invert_cmyk: false,
         });
         Ok((img, img_mask))
     }
@@ -139,9 +174,21 @@ impl PdfXObjectImageData {
         if let Some(smask) = self.smask {
             dictionary.set("SMask", Object::Reference(smask));
         }
+        if self.invert_cmyk {
+            let decode: Vec<Object> = [1, 0, 1, 0, 1, 0, 1, 0]
+                .into_iter()
+                .map(Object::Integer)
+                .collect();
+            dictionary.set("Decode", Object::Array(decode));
+        }
         let data = std::mem::take(&mut self.image_data);
-
-        Ok(Stream::new(dictionary, data))
+        match self.image_filter {
+            None => Ok(Stream::new(dictionary, data)),
+            Some(filter) => {
+                dictionary.set("Filter", Object::name(filter.filter_name()));
+                Ok(Stream::new(dictionary, data).with_compression(false))
+            }
+        }
     }
 }
 
@@ -177,4 +224,14 @@ pub enum ImageFilter {
     Lzw,
     DCT,
     JPX,
+}
+impl ImageFilter {
+    pub fn filter_name(&self) -> &'static str {
+        match self {
+            ImageFilter::Ascii85 => "ASCII85Decode",
+            ImageFilter::Lzw => "LZWDecode",
+            ImageFilter::DCT => "DCTDecode",
+            ImageFilter::JPX => "JPXDecode",
+        }
+    }
 }

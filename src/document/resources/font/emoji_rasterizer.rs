@@ -237,6 +237,7 @@ fn pixmap_to_pdf_image(pixmap: resvg::tiny_skia::Pixmap) -> Result<PdfXObjectIma
         interpolate: true,
         smask: None,
         clipping_bbox: None,
+        invert_cmyk: false,
     };
 
     if has_alpha {
@@ -252,6 +253,7 @@ fn pixmap_to_pdf_image(pixmap: resvg::tiny_skia::Pixmap) -> Result<PdfXObjectIma
             interpolate: true,
             smask: None,
             clipping_bbox: None,
+            invert_cmyk: false,
         };
         Ok(PdfXObjectImage {
             image: image_data,

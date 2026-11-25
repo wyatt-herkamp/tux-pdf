@@ -30,6 +30,8 @@ pub enum TuxPdfError {
     #[error("Unsupported image color type: {0:?}")]
     UnsupportedImageColorType(image::ColorType),
     #[error(transparent)]
+    JpegHeaderError(#[from] document::jpeg::JpegHeaderError),
+    #[error(transparent)]
     LayoutError(#[from] LayoutError),
     #[error(transparent)]
     InternalError(#[from] tux_pdf_low::LowTuxPdfError),

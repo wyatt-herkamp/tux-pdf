@@ -9,6 +9,7 @@ use tux_pdf_low::types::{Dictionary, Object};
 use crate::{TuxPdfError, document::DocumentWriter};
 
 use super::{IdType, ObjectMapType};
+/// Identifies an [`XObject`] registered in an [`XObjectMap`].
 #[derive(Debug, PartialEq, Clone, Eq, PartialOrd, Ord)]
 pub struct XObjectId(pub(crate) String);
 impl IdType for XObjectId {
@@ -34,28 +35,32 @@ impl IdType for XObjectId {
         "XObject"
     }
 }
+/// The `XObjects` (images and forms) registered on a document.
 #[derive(Debug, PartialEq, Default, Clone)]
 pub struct XObjectMap {
+    /// `XObjects` keyed by ID.
     pub map: BTreeMap<XObjectId, XObject>,
 }
 impl XObjectMap {
-    /// Adds an XObject to the map and returns the id
+    /// Adds an `XObject` to the map and returns the id
     pub fn add_xobject(&mut self, xobject: XObject) -> XObjectId {
         let id = XObjectId::new_random();
         self.map.insert(id.clone(), xobject);
         id
     }
+    /// Returns `true` if no `XObjects` are registered.
     pub fn is_empty(&self) -> bool {
         self.map.is_empty()
     }
 
+    /// Returns the `XObject` with this ID, if any.
     pub fn get_xobject<'resources>(
         &'resources self,
         id: &XObjectId,
     ) -> Option<XObjectRef<'resources>> {
         self.map.get(id).map(|xobject| xobject.as_ref())
     }
-    /// Writes the XObjects into the pdf file
+    /// Writes the `XObjects` into the pdf file
     pub(crate) fn dictionary(self, writer: &mut DocumentWriter) -> Result<Dictionary, TuxPdfError> {
         let mut xobject_dict = Dictionary::new();
         for (id, xobject) in self.map.into_iter() {
@@ -80,15 +85,19 @@ impl ObjectMapType for XObjectMap {
     }
 }
 
+/// An external object: content stored once and drawn by reference.
 #[derive(Debug, PartialEq, Clone)]
 pub enum XObject {
-    /// Image XObject, for images
+    /// Image `XObject`, for images
     Image(Box<PdfXObjectImage>),
-    /// Form XObject, NOT A PDF FORM, this just allows repeatable content
+    /// Form `XObject`, NOT A PDF FORM, this just allows repeatable content
     /// on a page
+    ///
+    /// Not implemented yet: saving a document that contains one panics.
     Form(Box<FormXObject>),
 }
 impl XObject {
+    /// Borrows the inner value.
     pub fn as_ref(&self) -> XObjectRef<'_> {
         match self {
             XObject::Image(image) => XObjectRef::Image(image),
@@ -108,8 +117,11 @@ impl From<FormXObject> for XObject {
     }
 }
 
+/// A borrowed [`XObject`].
 #[derive(Debug, PartialEq, Clone)]
 pub enum XObjectRef<'resources> {
+    /// An image.
     Image(&'resources PdfXObjectImage),
+    /// A form.
     Form(&'resources FormXObject),
 }

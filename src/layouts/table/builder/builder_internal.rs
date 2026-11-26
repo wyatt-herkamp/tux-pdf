@@ -22,6 +22,12 @@ pub struct TableLayoutBuilder {
     columns: Vec<GridBuilderColumn>,
 }
 impl TableLayoutBuilder {
+    /// Creates a builder for one page and places the header row from `columns`.
+    ///
+    /// # Errors
+    /// - [`TableError::HeaderDoesNotFit`] if the header row does not fit within `table_page_rules`.
+    /// - [`TableError::MultipleAutoFillColumns`] if more than one column uses
+    ///   [`TableColumnMinWidth::AutoFill`].
     pub fn new(
         table_page_rules: &TablePageRules,
         styles: GridStyles,
@@ -74,6 +80,7 @@ impl TableLayoutBuilder {
         Ok(builder)
     }
 
+    /// The width available to the table and the height remaining below the last placed row.
     pub fn available_size(&self) -> Size {
         Size::new(
             self.max_grid_size.width,
@@ -181,6 +188,10 @@ impl TableLayoutBuilder {
     /// Increases the current y position by the row height
     ///
     /// If it would overflow the max height it will return false meaning a new page is needed
+    ///
+    /// # Errors
+    /// - [`TableError::GridBuilderColumnsNotInitialized`] if no columns have been set up.
+    /// - [`TableError::ColumnValueMismatch`] if `column_sizes` has the wrong length.
     pub fn next_row(
         &mut self,
         column_sizes: &[Size],
@@ -238,12 +249,14 @@ impl TableLayoutBuilder {
         Ok(true)
     }
 
+    /// Sum of the current column widths.
     pub fn calculate_full_width(&self) -> Pt {
         self.columns
             .iter()
             .fold(0f32.pt(), |acc, cell| acc + cell.width)
     }
 
+    /// Sum of the placed row heights.
     pub fn calculate_full_height(&self) -> Pt {
         self.rows
             .iter()
@@ -324,6 +337,7 @@ impl TableLayoutBuilder {
             debug!(?self.columns, "Columns after auto fill");
         }
     }
+    /// Applies column width rules and produces the final layout for this page.
     pub fn build(mut self) -> TableLayout {
         self.apply_column_width_overrides();
         let final_size = Size::new(self.calculate_full_width(), self.calculate_full_height());

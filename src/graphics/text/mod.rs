@@ -19,10 +19,49 @@ use super::{
     size::{RenderSize, Size},
 };
 
+/// One or more lines of text drawn at a position.
+///
+/// Converting from a string splits it into one line per `\n`. Each line can hold several
+/// [`TextItem`]s with their own font, size, or spacing.
+///
+/// ```
+/// use tux_pdf::{
+///     document::{BuiltinFont, PdfDocument},
+///     graphics::{LayerType, PdfPosition, TextBlock, TextItem, TextLine, TextStyle},
+///     page::{PdfPage, page_sizes::A4},
+///     units::UnitType,
+/// };
+///
+/// # fn main() -> tux_pdf::TuxPdfResult<()> {
+/// let mut doc = PdfDocument::new("Text");
+/// let helvetica = doc.resources.fonts.register_builtin_font(BuiltinFont::Helvetica);
+/// let bold = doc.resources.fonts.register_builtin_font(BuiltinFont::HelveticaBold);
+///
+/// let block = TextBlock::from("First line\nSecond line")
+///     .push_line(
+///         TextLine::default()
+///             .add_item(TextItem::new("Mixed "))
+///             .add_item(TextItem::new("bold").with_font(bold)),
+///     )
+///     .with_style(TextStyle {
+///         font_ref: helvetica,
+///         font_size: 14.0.pt(),
+///         line_spacing: Some(4.0.pt()),
+///         ..Default::default()
+///     })
+///     .with_position(PdfPosition::new(20.0.pt(), 780.0.pt()));
+///
+/// let mut page = PdfPage::new_from_page_size(A4);
+/// page.add_to_layer(block)?;
+/// doc.add_page(page);
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TextBlock {
     /// Each Entry is a line of text
     pub content: TextBlockContent,
+    /// Font, size, color, spacing, and wrapping for the whole block.
     pub style: TextStyle,
 
     /// The position of the text block
@@ -92,22 +131,27 @@ where
 }
 
 impl TextBlock {
+    /// Replaces the block's style.
     pub fn with_style(mut self, style: TextStyle) -> Self {
         self.style = style;
         self
     }
+    /// Appends a line after the existing lines.
     pub fn push_line(mut self, line: TextLine) -> Self {
         self.content = self.content.add_line(line);
         self
     }
+    /// Sets the starting position of the block.
     pub fn with_position(mut self, position: PdfPosition) -> Self {
         self.position = position;
         self
     }
+    /// Sets the font. The font must be registered on the document.
     pub fn with_font(mut self, font: crate::document::FontRef) -> Self {
         self.style.font_ref = font;
         self
     }
+    /// Sets the font size.
     pub fn with_font_size(mut self, font_size: Pt) -> Self {
         self.style.font_size = font_size;
         self

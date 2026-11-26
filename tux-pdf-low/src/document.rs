@@ -1,3 +1,4 @@
+//! Assembles indirect objects into a PDF file.
 use std::{collections::BTreeMap, io::Write};
 pub mod xref;
 
@@ -12,11 +13,15 @@ use crate::{
     },
     utils::write::write_object,
 };
+/// Collects a document's indirect objects and serializes them as a complete PDF file.
 #[derive(Debug)]
 pub struct PdfDocumentWriter {
+    /// The version written in the `%PDF-x.y` header.
     pub version: PdfVersion,
+    /// Trailer entries such as `/Root` and `/Info`. `/Size` is filled in when saving.
     pub trailer: PdfTrailer,
     objects: BTreeMap<ObjectId, Object>,
+    /// How the cross-reference section is written.
     pub cross_reference_type: XrefType,
     max_id: u32,
 }
@@ -33,12 +38,20 @@ impl Default for PdfDocumentWriter {
 }
 
 impl PdfDocumentWriter {
+    /// Creates an empty writer for the given PDF version.
     pub fn new(version: impl Into<PdfVersion>) -> PdfDocumentWriter {
         PdfDocumentWriter {
             version: version.into(),
             ..Default::default()
         }
     }
+    /// Writes the header, every object, the cross-reference section, the trailer, and `%%EOF`.
+    ///
+    /// Existing `ObjStm`, `XRef`, and `Linearized` dictionaries are skipped, because the
+    /// writer produces its own cross-reference data.
+    ///
+    /// # Errors
+    /// Returns an error if encoding an object or writing to `writer` fails.
     pub fn save<W: Write>(self, writer: &mut W) -> Result<(), crate::LowTuxPdfError> {
         let mut xref = Xref::new(self.max_id + 1, self.cross_reference_type);
 
@@ -87,6 +100,7 @@ impl PdfDocumentWriter {
 
         Ok(())
     }
+    /// Reserves and returns the next unused object ID without inserting an object.
     pub fn next_object_id(&mut self) -> ObjectId {
         self.max_id += 1;
         ObjectId::from(self.max_id)
@@ -102,10 +116,12 @@ impl PdfDocumentWriter {
         self.objects.insert(id, object.into());
     }
 
+    /// Returns the object with the given ID.
     pub fn get_object(&self, id: &ObjectId) -> Option<&Object> {
         self.objects.get(id)
     }
 
+    /// Removes and returns the object with the given ID.
     pub fn remove_object(&mut self, id: &ObjectId) -> Option<Object> {
         self.objects.remove(id)
     }

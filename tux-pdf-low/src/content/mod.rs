@@ -1,10 +1,16 @@
+//! Content stream operations.
 use crate::types::{Object, PdfObjectType, PdfType};
+/// A single content stream operation: its operands followed by the operator, such as
+/// `/F1 12 Tf`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Operation<Obj: PdfObjectType = Object, Op: AsRef<[u8]> = String> {
+    /// The operator, such as `Tf` or `re`.
     pub operation: Op,
+    /// The operands, written before the operator.
     pub arguments: Vec<Obj>,
 }
 impl Operation {
+    /// Creates an operation with the given operator and operands.
     pub fn new(operation: impl Into<String>, arguments: Vec<Object>) -> Self {
         Self {
             operation: operation.into(),
@@ -12,6 +18,7 @@ impl Operation {
         }
     }
 
+    /// Creates an operation that takes no operands, such as `BT` or `q`.
     pub fn new_empty(operation: impl Into<String>) -> Self {
         Self {
             operation: operation.into(),

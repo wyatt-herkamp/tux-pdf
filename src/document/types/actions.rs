@@ -1,10 +1,14 @@
 use derive_more::derive::From;
 use either::Either;
 use tux_pdf_low::types::{Dictionary, Object, PdfString, Stream};
+/// An action the viewer performs, such as when the document is opened.
+///
 /// Section 12.6
 #[derive(Debug, Clone, PartialEq, From)]
 pub struct PdfAction {
+    /// What the action does.
     pub action: PdfActionType,
+    /// Actions run after this one, in order (`/Next`).
     pub next: Vec<PdfAction>,
 }
 impl<T> From<T> for PdfAction
@@ -37,8 +41,10 @@ impl From<PdfAction> for Object {
         Dictionary::from(value).into()
     }
 }
+/// The kind of action.
 #[derive(Debug, Clone, PartialEq, From)]
 pub enum PdfActionType {
+    /// Run a JavaScript script.
     JavaScript(JavascriptAction),
 }
 impl From<PdfActionType> for Dictionary {
@@ -48,8 +54,10 @@ impl From<PdfActionType> for Dictionary {
         }
     }
 }
+/// A JavaScript action (section 12.6.4.16).
 #[derive(Debug, Clone, PartialEq)]
 pub struct JavascriptAction {
+    /// The script, as a string or as a stream for longer scripts.
     pub action: Either<PdfString, Stream>,
 }
 impl From<&str> for JavascriptAction {

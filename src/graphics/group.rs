@@ -14,8 +14,11 @@ use super::{
 /// allowing them to share the same graphics state.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct GraphicsGroup {
+    /// Styles applied once at the start of the group and shared by every item.
     pub styles: Option<GraphicStyles>,
+    /// The items to draw, in order.
     pub items: Vec<GraphicItems>,
+    /// If set, the group is wrapped in a marked-content section with this name.
     pub section_name: Option<String>,
 }
 impl<Item, Iter> From<Iter> for GraphicsGroup
@@ -33,9 +36,11 @@ where
 }
 
 impl GraphicsGroup {
+    /// Creates an empty group with no styles.
     pub fn new() -> Self {
         Self::default()
     }
+    /// Appends every item from the iterator.
     pub fn add_from_iter<Item, Iter>(&mut self, group: Iter)
     where
         Iter: Iterator<Item = Item>,
@@ -46,10 +51,12 @@ impl GraphicsGroup {
             self.add_item(item.into());
         }
     }
+    /// Sets the styles shared by every item in the group.
     pub fn with_styles(mut self, styles: GraphicStyles) -> Self {
         self.styles = Some(styles);
         self
     }
+    /// Appends one item.
     pub fn add_item<I>(&mut self, item: I)
     where
         I: Into<GraphicItems>,
@@ -86,12 +93,18 @@ impl PdfObjectType for GraphicsGroup {
     }
 }
 
+/// A vector graphic that can be drawn on a page or placed in a [`GraphicsGroup`].
 #[derive(Debug, Clone, PartialEq, From)]
 pub enum GraphicItems {
+    /// A line made of straight segments.
     StraightLine(StraightLine),
+    /// A line that can contain Bézier curves.
     Line(Line),
+    /// A filled and/or stroked rectangle.
     Rectangle(PaintedRect),
+    /// A stroked rectangle outline.
     OutlineRectangle(OutlineRect),
+    /// A nested group.
     Group(GraphicsGroup),
 }
 

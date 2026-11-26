@@ -9,10 +9,15 @@ use crate::{
 
 use super::{PathConstructionOperators, PathPaintOperationKeys, PdfPosition};
 
+/// A stroked line made of straight segments.
+///
+/// Converting from a `Vec` of points uses the first point as [`start`](Self::start).
+/// Nothing is drawn if [`points`](Self::points) is empty.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct StraightLine<U = Pt> {
+    /// Where the line begins.
     pub start: PdfPosition<U>,
-    /// 2D Points for the line. The `bool` indicates whether the next point is a bezier control point.
+    /// The points a straight segment is drawn to, in order, after [`start`](Self::start).
     pub points: Vec<PdfPosition<U>>,
     /// Whether the line should automatically be closed
     pub is_closed: bool,
@@ -71,23 +76,37 @@ impl PdfObjectType for StraightLine {
     }
 }
 
+/// One segment of a [`Line`], drawn from the previous point.
+///
+/// See section 8.5.2.2 of the PDF 1.7 specification for how each Bézier operator places its
+/// control points.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LinePoint {
+    /// A straight segment to this point (`l`).
     Point(PdfPosition),
+    /// A cubic Bézier curve (`v`) whose first control point is the previous point.
     V1Bezier {
+        /// The second control point.
         start: PdfPosition,
+        /// The end of the curve.
         end: PdfPosition,
     },
+    /// A cubic Bézier curve (`y`) whose second control point is the end point.
     V2Bezier {
+        /// The first control point.
         start: PdfPosition,
+        /// The end of the curve.
         end: PdfPosition,
     },
-    /// The first point is the start, the second point is the control point, and the third point is the end.
+    /// A cubic Bézier curve (`c`) with both control points given.
     ///
     /// See 8.5.2.2
     ThreePointBezier {
+        /// The first control point.
         start: PdfPosition,
+        /// The end of the curve.
         end: PdfPosition,
+        /// The second control point.
         new_control: PdfPosition,
     },
 }
@@ -140,10 +159,14 @@ impl From<(PdfPosition, PdfPosition, PdfPosition)> for LinePoint {
         }
     }
 }
+/// A stroked line made of straight segments and Bézier curves.
+///
+/// Nothing is drawn if [`points`](Self::points) is empty.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Line {
+    /// Where the line begins.
     pub start: PdfPosition,
-    /// 2D Points for the line. The `bool` indicates whether the next point is a bezier control point.
+    /// The segments drawn after [`start`](Self::start), in order.
     pub points: Vec<LinePoint>,
     /// Whether the line should automatically be closed
     pub is_closed: bool,

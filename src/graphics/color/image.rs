@@ -4,18 +4,25 @@ use tux_pdf_low::types::Object;
 
 use crate::{TuxPdfError, utils::strum_into_name};
 
+/// The color space of an image `XObject`, written as the image's `/ColorSpace` name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Display)]
 pub enum ColorSpace {
+    /// `DeviceRGB`: three components per pixel.
     #[strum(serialize = "DeviceRGB")]
     Rgb,
+    /// RGB with an alpha channel, written as `DeviceN`.
     #[strum(serialize = "DeviceN")]
     Rgba,
+    /// `Indexed`: each pixel is an index into a color palette.
     #[strum(serialize = "Indexed")]
     Palette,
+    /// `DeviceCMYK`: four components per pixel.
     #[strum(serialize = "DeviceCMYK")]
     Cmyk,
+    /// `DeviceGray`: one component per pixel.
     #[strum(serialize = "DeviceGray")]
     Greyscale,
+    /// Greyscale with an alpha channel, written as `DeviceN`.
     #[strum(serialize = "DeviceN")]
     GreyscaleAlpha,
 }
@@ -37,6 +44,7 @@ impl TryFrom<ColorType> for ColorSpace {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i64)]
+/// Bits per color component of an image, written as `/BitsPerComponent`.
 pub enum ColorBits {
     /// 8-bit color
     Bit8 = 8,

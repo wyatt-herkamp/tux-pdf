@@ -1186,7 +1186,6 @@ dependencies = [
  "resvg",
  "rustc-hash",
  "serde",
- "serde_json",
  "skrifa",
  "strum",
  "taffy",

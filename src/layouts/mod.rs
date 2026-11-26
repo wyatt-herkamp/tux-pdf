@@ -15,20 +15,24 @@ use thiserror::Error;
 mod layout_type;
 pub use layout_type::*;
 
+/// Tables with headers, column rules, and automatic page breaks.
 pub mod table;
+/// Flex and grid layouts powered by [taffy](https://github.com/DioxusLabs/taffy).
 #[cfg(feature = "taffy")]
 pub mod taffy_layout;
-/// Re-export the taffy crate
+/// Re-export of the taffy crate.
 ///
-/// If you are going to use the taffy_layout module. I highly recommend you import it's prelude
-/// using `use tux_pdf::grahpics::layouts::taffy_crate::prelude::*;`
+/// When using [`taffy_layout`], import this prelude with
+/// `use tux_pdf::layouts::taffy_crate::prelude::*;`.
 ///
-/// We rewrite their prelude a bit to prevent name conflicts with our own types
+/// Some taffy types are renamed (for example `TaffySize`, `TaffyStyle`) so they do not
+/// conflict with tux-pdf's own types.
 #[cfg(feature = "export-taffy")]
 pub mod taffy_crate {
     #[doc(hidden)]
     pub use taffy;
 
+    /// taffy's prelude, with conflicting names prefixed by `Taffy`.
     pub mod prelude {
         pub use taffy::{
             geometry::{Line as TaffyLine, Rect as TaffyRect, Size as TaffySize},

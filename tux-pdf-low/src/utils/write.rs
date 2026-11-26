@@ -1,8 +1,13 @@
+//! Functions that write indirect objects (`N G obj ... endobj`).
 use crate::{
     LowTuxPdfError,
     types::{Object, ObjectId, PdfObjectType},
 };
 
+/// Writes `object` as an indirect object with the given ID.
+///
+/// # Errors
+/// Returns an error if encoding the object or writing to `writer` fails.
 pub fn write_object<W>(
     object: Object,
     object_id: ObjectId,
@@ -13,6 +18,10 @@ where
 {
     write_object_type(object_id, object, writer)
 }
+/// Writes any [`PdfObjectType`] as an indirect object with the given ID.
+///
+/// # Errors
+/// Returns an error if encoding the object or writing to `writer` fails.
 pub fn write_object_type<W, O>(
     object_id: ObjectId,
     object: O,
@@ -29,6 +38,10 @@ where
     end_object(needs_end_separator, writer)?;
     Ok(())
 }
+/// Writes the `N G obj` header. When `seperator` is true, a space follows it.
+///
+/// # Errors
+/// Returns an error if writing to `writer` fails.
 pub fn start_object<W>(
     object_id: ObjectId,
     seperator: bool,
@@ -48,6 +61,10 @@ where
     Ok(())
 }
 
+/// Writes the `endobj` footer. When `seperator` is true, a space precedes it.
+///
+/// # Errors
+/// Returns an error if writing to `writer` fails.
 pub fn end_object<W>(seperator: bool, writer: &mut W) -> Result<(), LowTuxPdfError>
 where
     W: std::io::Write,

@@ -11,43 +11,64 @@ use tux_pdf_low::{
 #[derive(Debug, Clone, Builder)]
 #[builder(setter(into))]
 pub struct FontDescriptor<'font> {
+    /// `/FontName`: the font's `PostScript` name.
     pub font_name: Cow<'font, str>,
+    /// `/FontFamily`, such as `Times`.
     #[builder(default, setter(into, strip_option))]
     pub font_family: Option<Cow<'font, str>>,
+    /// `/FontStretch`, such as `Condensed` or `Normal`.
     #[builder(default, setter(into, strip_option))]
     pub font_stretch: Option<Cow<'font, str>>,
+    /// `/FontWeight`: 100 to 900, where 400 is normal and 700 is bold.
     #[builder(default, setter(into, strip_option))]
     pub font_weight: Option<i64>,
+    /// `/Flags`: style characteristics.
     pub flags: FontFlags,
 
+    /// `/FontBBox`: bounding box of all glyphs, as `[llx lly urx ury]` in glyph space.
     pub font_b_box: Option<Vec<i64>>,
 
+    /// `/ItalicAngle`: degrees counter-clockwise from vertical.
     pub italic_angle: i64,
 
+    /// `/Ascent`: maximum height above the baseline.
     pub ascent: i64,
+    /// `/Descent`: maximum depth below the baseline. Negative.
     pub descent: i64,
+    /// `/Leading`: spacing between baselines.
     #[builder(default, setter(into, strip_option))]
     pub leading: Option<i64>,
+    /// `/CapHeight`: height of flat capital letters.
     #[builder(default, setter(into, strip_option))]
     pub cap_height: Option<i64>,
+    /// `/XHeight`: height of flat lowercase letters.
     #[builder(default, setter(into, strip_option))]
     pub x_height: Option<i64>,
+    /// `/StemV`: thickness of vertical stems.
     #[builder(default, setter(into, strip_option))]
     pub stem_v: Option<i64>,
+    /// `/StemH`: thickness of horizontal stems.
     #[builder(default, setter(into, strip_option))]
     pub stem_h: Option<i64>,
+    /// `/AvgWidth`: average glyph width.
     #[builder(default, setter(into, strip_option))]
     pub avg_width: Option<i64>,
+    /// `/MaxWidth`: maximum glyph width.
     #[builder(default, setter(into, strip_option))]
     pub max_width: Option<i64>,
+    /// `/MissingWidth`: width used for characters with no width entry.
     #[builder(default, setter(into, strip_option))]
     pub missing_width: Option<i64>,
+    /// `/FontFile`: embedded Type 1 font program.
     #[builder(default, setter(into, strip_option))]
     pub font_file1: Option<ObjectId>,
+    /// `/FontFile2`: embedded TrueType font program.
     #[builder(default, setter(into, strip_option))]
     pub font_file2: Option<ObjectId>,
+    /// `/FontFile3`: embedded font program whose format is given by its `/Subtype`.
     #[builder(default, setter(into, strip_option))]
     pub font_file3: Option<ObjectId>,
+    /// `/CharSet`: names of the glyphs in a Type 1 font subset.
     #[builder(default, setter(into, strip_option))]
     pub char_set: Option<Cow<'font, str>>,
 }

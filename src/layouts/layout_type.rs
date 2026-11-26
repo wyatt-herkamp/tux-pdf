@@ -15,6 +15,9 @@ pub trait LayoutItemType: HasPosition {
         None
     }
     /// Set the minimum size of the layout item
+    ///
+    /// # Errors
+    /// The default implementation returns [`LayoutError::UnableToResize`].
     fn set_min_size(&mut self, _size: Size<Option<Pt>>) -> Result<(), TuxPdfError> {
         Err(LayoutError::UnableToResize.into())
     }
@@ -24,18 +27,35 @@ pub trait LayoutItemType: HasPosition {
         None
     }
     /// Set the maximum size of the layout item
+    ///
+    /// # Errors
+    /// The default implementation returns [`LayoutError::UnableToResize`].
     fn set_max_size(&mut self, _size: Size<Option<Pt>>) -> Result<(), TuxPdfError> {
         Err(LayoutError::UnableToResize.into())
     }
+    /// Can the layout item be resized?
     fn can_resize(&self) -> bool {
         false
     }
 
+    /// Resizes the item. Only meaningful when [`can_resize`](Self::can_resize) returns `true`.
+    ///
+    /// # Errors
+    /// The default implementation returns [`LayoutError::UnableToResize`].
     fn resize(&mut self, _new_size: Size<Option<Pt>>) -> Result<(), TuxPdfError> {
         Err(LayoutError::UnableToResize.into())
     }
+    /// Measures the item as it will be rendered.
+    ///
+    /// # Errors
+    /// Returns an error if the size cannot be measured, for example when the item's font
+    /// is not registered on `document`.
     fn calculate_size(&mut self, document: &PdfDocument) -> Result<Size, TuxPdfError>;
-    /// Can the layout item be resized?
+    /// Renders the item onto `page` at its current position.
+    ///
+    /// # Errors
+    /// Returns an error if the item cannot be rendered, for example when a resource it
+    /// references is not registered on `document`.
     fn render<L: LayerType>(self, document: &PdfDocument, page: &mut L) -> Result<(), TuxPdfError>
     where
         Self: Sized;
@@ -43,10 +63,14 @@ pub trait LayoutItemType: HasPosition {
 /// A layout item is a single item that can be placed on a page
 #[derive(Debug, Clone, PartialEq)]
 pub enum LayoutItem {
+    /// A nested flex or grid layout.
     #[cfg(feature = "taffy")]
     TaffyLayout(Box<super::taffy_layout::PdfTaffyLayout>),
+    /// A block of text.
     Text(TextBlock),
+    /// An image.
     Image(PdfImage),
+    /// Empty space that takes up room in the layout.
     BlankSpace(BlankSpace),
 }
 macro_rules! from {

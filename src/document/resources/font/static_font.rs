@@ -9,6 +9,7 @@ use skrifa::FontRef;
 use crate::TuxPdfError;
 
 use super::SkrifaFont;
+/// A TrueType/OpenType font backed by `'static` bytes, such as from `include_bytes!`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StaticTtfFace {
     data: &'static [u8],
@@ -16,6 +17,11 @@ pub struct StaticTtfFace {
 }
 
 impl StaticTtfFace {
+    /// Loads a font from `data`. `index` selects the face in a font collection. Use 0 for a
+    /// single-font file.
+    ///
+    /// # Errors
+    /// Returns [`TuxPdfError::FontParseError`] if the data is not a valid font at `index`.
     pub fn from_slice(data: &'static [u8], index: u32) -> Result<Self, TuxPdfError> {
         FontRef::from_index(data, index)?;
         Ok(Self { data, index })

@@ -8,11 +8,14 @@ use crate::{
     utils::{IsEmpty, Merge},
 };
 
+/// The minimum width of a table column.
+///
+/// A minimum smaller than the column's measured content is ignored.
 #[derive(Debug, Clone, Copy, PartialEq, From)]
 pub enum TableColumnMinWidth {
     /// The column width is fixed and will not be recalculated
     Fixed(Pt),
-    /// The column width is a percentage of the total width
+    /// A fraction of the table's total width, where `0.25` means 25%.
     Percentage(f32),
     /// The column width set to the whatever is left after the other columns have been calculated
     /// Good for a notes column
@@ -20,16 +23,20 @@ pub enum TableColumnMinWidth {
     /// You are limited to one column with this setting
     AutoFill,
 }
+/// The maximum width of a table column. Text wider than this is wrapped.
 #[derive(Debug, Clone, Copy, PartialEq, From)]
 pub enum TableColumnMaxWidth {
     /// The column width is fixed and will not be recalculated
     Fixed(Pt),
-    /// The column width is a percentage of the available width
+    /// A fraction of the available width, where `0.25` means 25%.
     Percentage(f32),
 }
+/// Width constraints for one column of a [`TableLayoutBuilder`](super::TableLayoutBuilder).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct GridColumnRules {
+    /// Minimum column width.
     pub min_width: Option<TableColumnMinWidth>,
+    /// Maximum column width.
     pub max_width: Option<TableColumnMaxWidth>,
 }
 /// A column in the table
@@ -39,19 +46,29 @@ pub(crate) struct GridBuilderColumn {
     pub x: Pt,
     pub rules: GridColumnRules,
 }
+/// The final placement of a column in a [`TableLayout`](super::TableLayout).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct GridColumn {
+    /// Total column width, including cell padding.
     pub width: Pt,
+    /// Column width without horizontal cell padding.
     pub width_no_padding: Pt,
+    /// X coordinate of the column's left edge.
     pub x: Pt,
+    /// X coordinate where cell content starts.
     pub content_x: Pt,
+    /// X coordinate of the column's border line.
     pub border_line_x: Pt,
 }
 
+/// Fill and outline styling for a grid cell.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct GridCellStylingRules {
+    /// Background color of the cell.
     pub fill_color: Option<Color>,
+    /// Color of the cell outline.
     pub outline_color: Option<Color>,
+    /// Width of the cell outline.
     pub outline_width: Option<Pt>,
 }
 /// A row in the table
@@ -62,23 +79,36 @@ pub(crate) struct GridBuilderRow {
     pub height: Pt,
     pub styles: Option<GridStyleGroup>,
 }
+/// The final placement of a row in a [`TableLayout`](super::TableLayout).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TableRow {
+    /// Y coordinate where cell content starts.
     pub content_y: Pt,
+    /// Y coordinate of the row's border line.
     pub border_line_y: Pt,
+    /// Row height, including vertical cell padding.
     pub height: Pt,
+    /// Styling for this row.
     pub styles: Option<GridStyleGroup>,
 }
 /// A new Grid Column based on the the size of the column header text
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewTableColumn {
+    /// Measured size of the header text.
     pub initial_size: Size,
+    /// Width constraints for the column.
     pub rules: GridColumnRules,
 }
+/// Border and background styling for part of a table grid.
+///
+/// Unset fields are inherited when groups are merged.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct GridStyleGroup {
+    /// Color of the border lines.
     pub border_color: Option<Color>,
+    /// Width of the border lines.
     pub border_width: Option<Pt>,
+    /// Background fill color.
     pub background_color: Option<Color>,
 }
 impl IsEmpty for GridStyleGroup {
@@ -102,8 +132,10 @@ impl Merge for GridStyleGroup {
     }
 }
 
+/// Styling used by a [`TableLayoutBuilder`](super::TableLayoutBuilder).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct GridStyles {
+    /// Padding between a cell's border and its content.
     pub cell_content_padding: Padding,
     /// The outermost object styles.So the lines around the table
     pub outer_styles: Option<GridStyleGroup>,

@@ -2,6 +2,10 @@ use super::{PdfPosition, operation_keys};
 pub mod ctm;
 mod line;
 pub use line::*;
+/// A closed shape made of one or more rings of points.
+///
+/// Cannot be drawn directly yet; shapes such as [`OutlineRect`](crate::graphics::shapes::OutlineRect)
+/// convert into it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Polygon {
     /// 2D Points for the line. The `bool` indicates whether the next point is a bezier control point.
@@ -12,6 +16,7 @@ pub struct Polygon {
     pub winding_order: WindingOrder,
 }
 
+/// What to do with a path once it is constructed.
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum PaintMode {
     /// Clip the current path
@@ -25,6 +30,9 @@ pub enum PaintMode {
     FillStroke,
 }
 impl PaintMode {
+    /// Returns the path-painting operator for this mode and winding rule.
+    ///
+    /// The winding rule is ignored for [`PaintMode::Stroke`].
     pub fn operation_key(&self, winding_order: WindingOrder) -> PathPaintOperationKeys {
         match (self, winding_order) {
             (PaintMode::Clip, WindingOrder::EvenOdd) => PathPaintOperationKeys::ClipEvenOdd,
@@ -42,9 +50,14 @@ impl PaintMode {
     }
 }
 
+/// The rule used to decide which areas of a self-intersecting path are inside it.
+///
+/// See section 8.5.3.3 of the PDF 1.7 specification.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WindingOrder {
+    /// A point is inside if a ray from it crosses the path an odd number of times.
     EvenOdd,
+    /// A point is inside if the path winds around it a non-zero number of times.
     #[default]
     NonZero,
 }
@@ -58,11 +71,11 @@ operation_keys!(PathPaintOperationKeys => {
     ///
     /// Any subpaths that are open are implicitly closed
     ///
-    /// See [WindingOrder::NonZero]
+    /// See [`WindingOrder::NonZero`]
     FillNonZero => "f",
     /// Fills the path using the even-odd rule
     ///
-    /// See  [WindingOrder::EvenOdd]
+    /// See  [`WindingOrder::EvenOdd`]
     FillEvenOdd => "f*",
     /// Fill and then strokes the path. Using the non zero winding number rule
     ///
@@ -70,7 +83,7 @@ operation_keys!(PathPaintOperationKeys => {
     FillStrokeNonZero => "B",
     /// Fill and then strokes the path. Using the even odd winding number rule
     ///
-    /// This operator shall produce the same result as [PathPaintOperationKeys::FillStrokeNonZero] except the path is filled with [PathPaintOperationKeys::FillEvenOdd] instead of [PathPaintOperationKeys::FillNonZero]
+    /// This operator shall produce the same result as [`PathPaintOperationKeys::FillStrokeNonZero`] except the path is filled with [`PathPaintOperationKeys::FillEvenOdd`] instead of [`PathPaintOperationKeys::FillNonZero`]
     FillStrokeEvenOdd => "B*",
     /// Fill, stroke, and then close the path. Using the non zero winding number rule
     FillStrokeCloseNonZero => "b",

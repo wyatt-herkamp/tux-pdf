@@ -5,6 +5,13 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+description = "Low-level PDF object model and writer used by tux-pdf"
+keywords = ["pdf", "document"]
+categories = ["text-processing", "encoding"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 itoa = "1.0"

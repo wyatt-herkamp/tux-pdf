@@ -16,11 +16,17 @@ pub use style_builders::*;
 use tracing::{debug, info};
 type TaffyStyle = taffy::Style;
 use super::{LayoutItem, LayoutItemType};
+/// A [`LayoutItem`] paired with its node in a [`PdfTaffyLayout`]'s taffy tree.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PdfTaffyItem {
     item: LayoutItem,
     node_id: NodeId,
 }
+/// A flex or grid container whose children are positioned by taffy.
+///
+/// Each child's size is measured from its content, then taffy places it according to the
+/// container and child [`taffy::Style`]s. Child positions are relative to the layout's
+/// [`position`](HasPosition::position), which is its top-left corner.
 #[derive(Debug, Clone)]
 pub struct PdfTaffyLayout {
     items: Vec<PdfTaffyItem>,
@@ -100,6 +106,9 @@ impl PartialEq for PdfTaffyLayout {
     }
 }
 impl PdfTaffyLayout {
+    /// Creates an empty layout.
+    ///
+    /// `styling` is the container's taffy style, and `max_size` is the space available to it.
     pub fn new(styling: TaffyStyle, max_size: Size, page_size: Size) -> Self {
         Self {
             items: Vec::new(),
@@ -111,12 +120,21 @@ impl PdfTaffyLayout {
             position: None,
         }
     }
+    /// Replaces the container's style. The layout is recomputed on next use.
+    ///
+    /// # Panics
+    /// Panics if taffy fails to remove the previously computed root node.
     pub fn update_styling(&mut self, styling: TaffyStyle) {
         self.styling = styling;
         if let Some(root) = self.root_node {
             self.taffy_tree.remove(root).unwrap();
         }
     }
+    /// Adds a child with its own taffy style. Its `size` is overwritten with the measured
+    /// content size during layout.
+    ///
+    /// # Panics
+    /// Panics if taffy fails to create a leaf node.
     pub fn add_item(&mut self, item: impl Into<LayoutItem>, taffy_styles: taffy::Style) {
         let item = item.into();
         let node_id = self.taffy_tree.new_leaf(taffy_styles).unwrap();
@@ -160,6 +178,11 @@ impl PdfTaffyLayout {
 
         Ok(root)
     }
+    /// Draws outlines around each child and the container onto `page`. Useful for debugging
+    /// a layout.
+    ///
+    /// # Errors
+    /// Returns an error if a child cannot be measured or taffy fails to compute the layout.
     pub fn draw_grid(
         &mut self,
         document: &PdfDocument,

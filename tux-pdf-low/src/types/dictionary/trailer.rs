@@ -1,14 +1,20 @@
 use crate::types::{Name, NameRef, ObjectId};
 
 use super::{Dictionary, DictionaryType, WritableDictionary};
+/// The trailer entries set by the caller. The writer computes the rest, such as `/Size`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PdfTrailer {
+    /// `/Root`: the document catalog.
     pub root: Option<ObjectId>,
+    /// `/Info`: the document information dictionary.
     pub info: Option<ObjectId>,
 }
+/// The trailer dictionary that follows a classic `xref` table.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StandardTrailer {
+    /// The caller-provided entries.
     pub trailer: PdfTrailer,
+    /// `/Size`: the highest object number + 1.
     pub size: u32,
 }
 impl DictionaryType for StandardTrailer {
@@ -42,19 +48,26 @@ impl DictionaryType for StandardTrailer {
         self.clone().write_to_dictionary(dict)
     }
 }
-/// A PDF Trailer that contains the finalized writing info such as Size, Size, W,
+/// A trailer with the values that are only known once writing finishes, such as `/Size`.
 pub struct FinalizedPdfTrailer {
+    /// The caller-provided entries.
     pub trailer: PdfTrailer,
+    /// `/Size`: the highest object number + 1.
     pub size: Option<u32>,
 }
 
+/// The dictionary of a cross-reference stream, which also serves as the trailer (PDF 1.7 §7.5.8.2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct XRefPdfTrailer {
+    /// The caller-provided entries.
     pub trailer: PdfTrailer,
+    /// `/Size`: the highest object number + 1.
     pub size: u32,
+    /// `/W`: the byte width of each field in an entry.
     pub w: Vec<i64>,
-    /// Index
+    /// `/Index`: `start count` pairs for each run of object numbers in the stream.
     pub index: Vec<i64>,
+    /// `/Filter` applied to the stream data.
     pub filter: Option<Name>,
 }
 

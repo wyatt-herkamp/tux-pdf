@@ -14,6 +14,7 @@ pub use modifiers::*;
 
 use super::TextOperations;
 
+/// Font, color, spacing, and wrapping settings for a [`TextBlock`](crate::graphics::TextBlock).
 #[derive(Debug, PartialEq, Clone)]
 pub struct TextStyle {
     /// The size of the font
@@ -26,18 +27,19 @@ pub struct TextStyle {
     pub font_ref: FontRef,
     /// Defaults to previously set color or black
     pub fill_color: Option<Color>,
+    /// Stroke color, used when glyph outlines are stroked.
     pub outline_color: Option<Color>,
     /// Space between characters
     ///
-    /// See [TextOperations::CharacterSpace] for more information
+    /// See [`TextOperations::CharacterSpace`] for more information
     pub character_spacing: Option<Pt>,
     /// Space between words
     ///
-    /// See [TextOperations::WordSpace] for more information
+    /// See [`TextOperations::WordSpace`] for more information
     pub word_spacing: Option<Pt>,
     /// Uses to create superscript or subscript text
     ///
-    /// See [TextOperations::TextRise] for more information
+    /// See [`TextOperations::TextRise`] for more information
     pub text_rise: Option<Pt>,
 
     /// Space between lines
@@ -147,15 +149,22 @@ impl Default for TextStyle {
     }
 }
 
+/// Overrides for a [`TextStyle`]. Fields that are `Some` replace the base style's value
+/// when merged.
 #[derive(Debug, PartialEq, Clone, Default)]
 pub struct PartialTextStyle {
+    /// Overrides [`TextStyle::font_size`].
     pub font_size: Option<Pt>,
+    /// Overrides [`TextStyle::font_ref`].
     pub font_ref: Option<FontRef>,
     /// Defaults to previously set color or black
     pub fill_color: Option<Color>,
+    /// Overrides [`TextStyle::outline_color`].
     pub outline_color: Option<Color>,
+    /// Overrides [`TextStyle::word_spacing`].
     pub word_spacing: Option<Pt>,
 
+    /// Overrides [`TextStyle::max_width`].
     pub max_width: Option<Pt>,
 }
 impl IsEmpty for PartialTextStyle {
@@ -168,6 +177,7 @@ impl IsEmpty for PartialTextStyle {
             && self.max_width.is_none()
     }
 }
+/// Either a full [`TextStyle`] or a set of overrides for one.
 pub type PartialOrFullTextStyle = PartailOrFull<PartialTextStyle>;
 impl PartialStruct for PartialTextStyle {
     type FullStruct = TextStyle;

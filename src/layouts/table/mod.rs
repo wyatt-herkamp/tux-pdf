@@ -11,6 +11,7 @@ use crate::{
     units::Pt,
     utils::Merge,
 };
+/// The grid layout engine behind [`Table`], plus column and border styling types.
 pub mod builder;
 mod style;
 use builder::{GridStyleGroup, TableColumnMaxWidth, TableLayout};
@@ -24,33 +25,49 @@ pub use rows::*;
 use thiserror::Error;
 use tracing::{Level, debug, info};
 
+/// Errors from building or rendering a [`Table`].
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum TableError {
+    /// A row is wider than the space available to the table.
     #[error("Row is too wide for the table")]
     RowTooWide,
+    /// A row has a different number of values than the table has columns.
     #[error("Number of Columns and Values do not match expected {columns} got {values}")]
     ColumnValueMismatch {
+        /// Number of columns in the table.
         columns: usize,
+        /// Number of values in the offending row.
         values: usize,
+        /// Index of the offending row, if known.
         in_row: Option<usize>,
     },
+    /// The header row does not fit in the space given by [`TablePageRules`].
     #[error("Header row is too wide for the table")]
     HeaderDoesNotFit,
+    /// A row was added to the layout builder before its columns were set up.
     #[error("Columns have not been initialized")]
     GridBuilderColumnsNotInitialized,
+    /// More than one column uses [`TableColumnMinWidth::AutoFill`](builder::TableColumnMinWidth::AutoFill).
     #[error("A Grid can only have at max 1 autofill columns")]
     MultipleAutoFillColumns,
 
+    /// The table ran out of room and its [`NewPageFn`] refused to create another page.
     #[error("Table is not allowed to create more pages")]
     NoNewPageAllowed,
 }
 
+/// Where a table may be drawn on a page.
+///
+/// Y coordinates follow PDF convention: `0` is the bottom of the page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TablePageRules {
+    /// Size of the page the table is drawn on.
     pub page_size: Size,
+    /// Y coordinate of the table's top edge. Defaults to the top of the page.
     pub table_start_y: Option<Pt>,
+    /// Y coordinate below which no rows are placed. Defaults to the bottom of the page.
     pub table_stop_y: Option<Pt>,
-    /// The margin for the page Left, Right
+    /// Horizontal page margin. Only the left and right values are used.
     pub margin: Option<Margin>,
 }
 impl Default for TablePageRules {
@@ -63,18 +80,67 @@ impl Default for TablePageRules {
         }
     }
 }
+/// Called when a table overflows its current page. Returns the next page and where on it the
+/// table may continue.
+///
+/// The returned page is added to the document by [`Table::render`], so do not add it yourself.
 pub type NewPageFn =
     fn(document: &mut PdfDocument) -> Result<(TablePageRules, PdfPage), TuxPdfError>;
 
+/// The default [`NewPageFn`], which forbids the table from spanning more than one page.
+///
+/// # Errors
+/// Always returns [`TableError::NoNewPageAllowed`].
 pub fn no_new_page_allowed(_: &mut PdfDocument) -> Result<(TablePageRules, PdfPage), TuxPdfError> {
     Err(TableError::NoNewPageAllowed.into())
 }
 
+/// A table with a header row that breaks across pages as needed.
+///
+/// ```
+/// use tux_pdf::{
+///     document::{BuiltinFont, PdfDocument},
+///     graphics::TextStyle,
+///     layouts::table::{Column, Row, Table, TablePageRules, TableStyles},
+///     page::{PdfPage, page_sizes::A4},
+///     units::UnitType,
+/// };
+///
+/// # fn main() -> tux_pdf::TuxPdfResult<()> {
+/// let mut doc = PdfDocument::new("Orders");
+/// let font_ref = doc.font_map().register_builtin_font(BuiltinFont::Helvetica);
+///
+/// let table = Table {
+///     columns: vec![Column::from("Order"), Column::from("Customer")],
+///     rows: vec![Row::from(vec!["1001", "Alice"])],
+///     styles: TableStyles {
+///         text_styles: TextStyle {
+///             font_ref,
+///             font_size: 12.0.pt(),
+///             ..Default::default()
+///         },
+///         ..Default::default()
+///     },
+///     ..Default::default()
+/// };
+///
+/// let rules = TablePageRules {
+///     table_start_y: Some(A4.height - 20.0.pt()),
+///     ..Default::default()
+/// };
+/// table.render(&mut doc, (rules, PdfPage::new_from_page_size(A4)))?;
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone)]
 pub struct Table {
+    /// Column definitions, which also supply the header row.
     pub columns: Vec<Column>,
+    /// Body rows. Each row must have one value per column.
     pub rows: Vec<Row>,
+    /// Styling for the whole table.
     pub styles: TableStyles,
+    /// Supplies extra pages when the rows overflow. Defaults to [`no_new_page_allowed`].
     pub new_page: NewPageFn,
 }
 impl Default for Table {
@@ -88,18 +154,26 @@ impl Default for Table {
     }
 }
 impl Table {
+    /// Appends a column.
     pub fn add_column(&mut self, column: Column) {
         self.columns.push(column);
     }
+    /// Appends a body row.
     pub fn add_row(&mut self, row: Row) {
         self.rows.push(row);
     }
+    /// Number of columns.
     pub fn number_of_columns(&self) -> usize {
         self.columns.len()
     }
+    /// Number of body rows, not counting the header.
     pub fn number_of_rows(&self) -> usize {
         self.rows.len()
     }
+    /// Checks that every row has one value per column.
+    ///
+    /// # Errors
+    /// Returns [`TableError::ColumnValueMismatch`] for the first row that does not match.
     pub fn validate(&self) -> Result<(), TableError> {
         let columns = self.number_of_columns();
         for (row_index, row) in self.rows.iter().enumerate() {
@@ -252,6 +326,18 @@ impl Table {
         });
         Ok(pages)
     }
+    /// Lays out the table, starting on `first_page`, and adds every page it uses to `document`.
+    ///
+    /// # Errors
+    /// - [`TableError::ColumnValueMismatch`] if a row fails [`validate`](Self::validate).
+    /// - [`TableError::HeaderDoesNotFit`] or [`TableError::RowTooWide`] if content does not fit.
+    /// - Whatever [`new_page`](Self::new_page) returns, such as
+    ///   [`TableError::NoNewPageAllowed`] from the default.
+    /// - An error if a font in the table styles is not registered on `document`.
+    ///
+    /// # Panics
+    /// Panics if a row has fewer values than there are columns with a `max_width`. This
+    /// cannot happen once [`validate`](Self::validate) passes, which `render` checks first.
     pub fn render(
         mut self,
         document: &mut PdfDocument,

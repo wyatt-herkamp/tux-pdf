@@ -1,12 +1,27 @@
 use indexmap::IndexMap;
+/// Typed headers for stream dictionaries.
 pub mod stream_header;
+/// Typed trailer dictionaries (PDF 1.7 §7.5.5).
 pub mod trailer;
 use crate::LowTuxPdfError;
 
 use super::{NameRef, Object, PdfObjectType, string::Name};
+/// The token that opens a dictionary.
 pub static START_DICTIONARY: &[u8] = b"<<";
+/// The token that closes a dictionary.
 pub static END_DICTIONARY: &[u8] = b">>";
 
+/// Builds a [`Dictionary`](crate::types::Dictionary) from `key => value` pairs.
+///
+/// ```
+/// use tux_pdf_low::dictionary;
+///
+/// let dict = dictionary! {
+///     "Type" => tux_pdf_low::types::Name::from("Page"),
+///     "Rotate" => 90
+/// };
+/// assert!(dict.get("Rotate").is_some());
+/// ```
 #[macro_export]
 macro_rules! dictionary {
     () => {
@@ -24,32 +39,39 @@ macro_rules! dictionary {
         }
     };
 }
+/// A PDF dictionary (`<< /Key value ... >>`). Keys keep their insertion order when written.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Dictionary(IndexMap<Name, Object>);
 
 impl Dictionary {
+    /// Creates an empty dictionary.
     pub fn new() -> Self {
         Self::default()
     }
+    /// Sets the `/Type` entry.
     pub fn set_type(&mut self, value: impl Into<Name>) {
         self.set("Type", value.into());
     }
+    /// Inserts or replaces an entry.
     pub fn set(&mut self, key: impl Into<Name>, value: impl Into<Object>) {
         self.0.insert(key.into(), value.into());
     }
+    /// Returns the value for `key`.
     pub fn get(&self, key: impl AsRef<NameRef>) -> Option<&Object> {
         self.0.get(key.as_ref())
     }
+    /// Returns the value for `key`.
+    ///
+    /// # Errors
+    /// Returns [`LowTuxPdfError::MissingDictionaryKey`] if the key is absent.
     pub fn get_or_err(&self, key: &str) -> Result<&Object, LowTuxPdfError> {
         self.get(key)
             .ok_or_else(|| LowTuxPdfError::MissingDictionaryKey(key.to_string()))
     }
-    /// Gets the Type parameter of the dictionary
-    ///
-    /// If the Type parameter is not present, it defaults to "Linearized"
+    /// Returns the `/Type` entry, or `None` if it is absent.
     ///
     /// # Errors
-    /// Returns an error if the Type parameter is not a Name
+    /// Returns an error if the `/Type` entry is not a name.
     pub fn dictionary_type(&self) -> Result<Option<Name>, LowTuxPdfError> {
         let Some(value) = self.get("Type") else {
             return Ok(None);
@@ -62,6 +84,7 @@ impl Dictionary {
             }),
         }
     }
+    /// Returns a [`WritableDictionary`] that inserts entries into this dictionary.
     pub fn writer(&mut self) -> DictionaryWriterToDictionary<'_> {
         DictionaryWriterToDictionary { dict: self }
     }
@@ -127,18 +150,33 @@ impl PdfObjectType for Dictionary {
         false
     }
 }
-/// A type that can target of a dictionary write. Must start with start_dictionary and end with end_dictionary
+/// A destination for dictionary entries: an in-memory [`Dictionary`] or a direct byte stream.
+///
+/// Call [`start_dictionary`](Self::start_dictionary) first and
+/// [`end_dictionary`](Self::end_dictionary) last.
 pub trait WritableDictionary {
+    /// Writes one entry.
+    ///
+    /// # Errors
+    /// Returns an error if writing the entry fails.
     fn write_value(
         &mut self,
         key: impl Into<Name>,
         value: impl Into<Object>,
     ) -> Result<(), crate::LowTuxPdfError>;
 
+    /// Writes the opening `<<`, if this destination needs one.
+    ///
+    /// # Errors
+    /// Returns an error if writing fails.
     fn start_dictionary(&mut self) -> Result<(), crate::LowTuxPdfError> {
         Ok(())
     }
 
+    /// Writes the closing `>>`, if this destination needs one.
+    ///
+    /// # Errors
+    /// Returns an error if writing fails.
     fn end_dictionary(self) -> Result<(), crate::LowTuxPdfError>
     where
         Self: Sized,
@@ -146,24 +184,41 @@ pub trait WritableDictionary {
         Ok(())
     }
 }
+/// A typed view of a dictionary, such as a trailer or stream header.
 pub trait DictionaryType {
+    /// The `/Type` name this dictionary writes, if it has one.
     fn get_type(&self) -> Option<&NameRef>;
 
+    /// Reads this type out of `dict`, removing the entries it consumes.
+    ///
+    /// # Errors
+    /// Returns an error if a required key is missing or has the wrong type.
     fn from_dictionary(dict: &mut Dictionary) -> Result<Self, crate::LowTuxPdfError>
     where
         Self: Sized;
-    /// Write the contents of this object to a dictionary
+    /// Writes this value's entries to `dict`.
     ///
-    /// Do not forget to call start_dictionary before writing the contents
+    /// Call `start_dictionary` before this and `end_dictionary` after it.
     ///
-    /// Do not forget to call end_dictionary after writing the contents
+    /// # Errors
+    /// Returns an error if writing an entry fails.
     fn write_to_dictionary<WD>(self, dict: &mut WD) -> Result<(), crate::LowTuxPdfError>
     where
         WD: WritableDictionary;
+    /// Writes this value's entries to `dict` without consuming it.
+    ///
+    /// # Errors
+    /// Returns an error if writing an entry fails.
     fn write_to_dictionary_borrowed<WD>(&self, dict: &mut WD) -> Result<(), crate::LowTuxPdfError>
     where
         WD: WritableDictionary;
 
+    /// Converts this value into an in-memory [`Dictionary`].
+    ///
+    /// # Panics
+    /// Panics if [`write_to_dictionary`](Self::write_to_dictionary) returns an error. Writing
+    /// into a [`Dictionary`] cannot fail, so this only happens if an implementation returns
+    /// errors of its own.
     fn into_dictionary(self) -> Dictionary
     where
         Self: Sized,
@@ -174,6 +229,7 @@ pub trait DictionaryType {
     }
 }
 
+/// A [`WritableDictionary`] that inserts into a [`Dictionary`]. Created by [`Dictionary::writer`].
 pub struct DictionaryWriterToDictionary<'dict> {
     dict: &'dict mut Dictionary,
 }
@@ -188,12 +244,14 @@ impl WritableDictionary for DictionaryWriterToDictionary<'_> {
     }
 }
 
-///Allows you to write the contents of a dictionary directly to a writer
+/// A [`WritableDictionary`] that encodes entries straight to an [`std::io::Write`], without
+/// building a [`Dictionary`] first.
 #[derive(Debug, PartialEq)]
 pub struct DictionaryIoWriter<'writer, W>
 where
     W: std::io::Write,
 {
+    /// The output the entries are written to.
     pub writer: &'writer mut W,
 }
 impl<'writer, W> From<&'writer mut W> for DictionaryIoWriter<'writer, W>

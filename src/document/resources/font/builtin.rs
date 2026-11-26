@@ -9,21 +9,38 @@ use crate::{
 use super::{FontRenderSizeParams, FontType};
 
 /// The 14 built-in fonts per the PDF specification.
+///
+/// These are not embedded, so the viewer supplies them. Text measurement for them is only an
+/// estimate because no glyph metrics are bundled.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BuiltinFont {
+    /// Times-Roman.
     TimesRoman,
+    /// Times-Bold.
     TimesBold,
+    /// Times-Italic.
     TimesItalic,
+    /// Times-BoldItalic.
     TimesBoldItalic,
+    /// Helvetica.
     Helvetica,
+    /// Helvetica-Bold.
     HelveticaBold,
+    /// Helvetica-Oblique.
     HelveticaOblique,
+    /// Helvetica-BoldOblique.
     HelveticaBoldOblique,
+    /// Courier.
     Courier,
+    /// Courier-Oblique.
     CourierOblique,
+    /// Courier-Bold.
     CourierBold,
+    /// Courier-BoldOblique.
     CourierBoldOblique,
+    /// Symbol.
     Symbol,
+    /// `ZapfDingbats`.
     ZapfDingbats,
 }
 impl FontType for BuiltinFont {

@@ -20,9 +20,11 @@ where
     }
     Ok(())
 }
+/// A borrowed PDF name, the unsized counterpart of [`Name`] (like `str` to `String`).
 #[derive(Debug, PartialEq, Eq, Hash)]
 pub struct NameRef([u8]);
 impl NameRef {
+    /// Views a byte slice as a name, without the leading `/`.
     pub fn new<B: AsRef<[u8]> + ?Sized>(b: &B) -> &Self {
         unsafe { &*(b.as_ref() as *const [u8] as *const NameRef) }
     }
@@ -49,6 +51,9 @@ impl ToOwned for NameRef {
     }
 }
 
+/// A PDF name object, such as `/Type`. Holds the bytes without the leading `/`.
+///
+/// Delimiters, whitespace, and non-printable bytes are written as `#XX` escapes.
 #[derive(Clone, PartialEq, Eq, Default, Hash)]
 pub struct Name(pub Vec<u8>);
 impl Debug for Name {
@@ -58,6 +63,7 @@ impl Debug for Name {
     }
 }
 impl Name {
+    /// The raw name bytes.
     pub fn as_slice(&self) -> &[u8] {
         &self.0
     }
@@ -124,6 +130,7 @@ impl PdfObjectType for Name {
     }
 }
 
+/// A text value that may be a plain string or, for long text, a stream.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TextOrTextStream {
     /// A text object
@@ -139,15 +146,16 @@ where
         Self::Text(value.into())
     }
 }
+/// A PDF string object: a literal `(...)` or a hexadecimal `<...>` string.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PdfString {
-    /// Using PdfString::Literal directly will not escape the string
+    /// Using `PdfString::Literal` directly will not escape the string
     ///
     /// This can be dangerous if the string contains characters that are not allowed in a literal string
     ///
-    /// Use [PdfString::literal] or [PdfString::literal_owned] to escape the string
+    /// Use [`PdfString::literal`] or [`PdfString::literal_owned`] to escape the string
     ///
-    /// Using From will have the same effect as using [PdfString::literal]
+    /// Using From will have the same effect as using [`PdfString::literal`]
     Literal(Vec<u8>),
     /// No escaping is required for hexadecimal strings
     ///
@@ -179,12 +187,15 @@ impl From<String> for PdfString {
 }
 
 impl PdfString {
+    /// Creates a literal string, escaping `\`, `\r`, and unbalanced parentheses.
     pub fn literal<B: AsRef<[u8]> + ?Sized>(b: &B) -> Self {
         Self::Literal(PdfString::escape_literal(Cow::Borrowed(b.as_ref())))
     }
+    /// Like [`PdfString::literal`], but takes owned bytes.
     pub fn literal_owned<B: Into<Vec<u8>>>(b: B) -> Self {
         Self::Literal(PdfString::escape_literal(Cow::Owned(b.into())))
     }
+    /// The string's bytes. For literals these are already escaped.
     pub fn as_slice(&self) -> &[u8] {
         match self {
             PdfString::Literal(text) => text,

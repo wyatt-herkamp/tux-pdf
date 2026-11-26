@@ -21,12 +21,19 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+description = "A PDF generator for reports, invoices, and other documents built from tables and text"
+readme = "README.md"
+keywords = ["pdf", "document", "report", "table"]
+categories = ["text-processing", "rendering"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 tux-pdf-low = { path = "tux-pdf-low", version = "0.1.0" }
 
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 thiserror.workspace = true
 
 rand = { version = "0.10" }
@@ -53,7 +60,10 @@ anyhow = "1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 clap = { version = "4", features = ["derive"] }
 csv = "1"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+image = { version = "0.25", default-features = false, features = [
+    "png",
+    "jpeg",
+] }
 [features]
 default = ["svg", "export-taffy", "taffy"]
 svg = ["resvg"]

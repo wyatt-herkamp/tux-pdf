@@ -11,10 +11,14 @@ use tux_pdf_low::types::{Dictionary, Object, ObjectId, Stream};
 use crate::document::types::PdfDirectoryType;
 
 use super::FontSubType;
+/// Identifies the character collection a CID font uses (section 9.7.3).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Builder)]
 pub struct CIDSystemInfo<'font> {
+    /// Issuer of the character collection, such as `Adobe`.
     pub registry: Cow<'font, str>,
+    /// Name of the character collection within the registry, such as `Identity`.
     pub ordering: Cow<'font, str>,
+    /// Supplement number of the character collection.
     pub supplement: i64,
 }
 impl PdfDirectoryType for CIDSystemInfo<'_> {
@@ -32,14 +36,22 @@ impl PdfDirectoryType for CIDSystemInfo<'_> {
         dict
     }
 }
+/// A CID font based on TrueType glyphs.
 #[derive(Debug, Clone)]
 pub struct CidFontType2<'font> {
+    /// `/CIDSystemInfo`
     pub cid_system_info: CIDSystemInfo<'font>,
+    /// The font descriptor.
     pub font_descriptor: ObjectId,
+    /// `/DW`: default glyph width.
     pub dw: Option<i64>,
+    /// `/W`: per-glyph widths.
     pub w: Option<Vec<Object>>,
+    /// `/DW2`: default vertical metrics, for vertical writing.
     pub dw2: Option<Vec<Object>>,
+    /// `/W2`: per-glyph vertical metrics, for vertical writing.
     pub w2: Option<Vec<Object>>,
+    /// `/CIDToGIDMap`: a mapping stream, or a name such as `Identity`.
     pub cid_to_gid_map: Option<Either<Stream, Cow<'font, str>>>,
 }
 impl FontSubType for CidFontType2<'_> {

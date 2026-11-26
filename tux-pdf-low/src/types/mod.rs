@@ -1,3 +1,7 @@
+//! PDF object types (PDF 1.7 §7.3) and the traits that encode them.
+//!
+//! [`Object`] is the dynamic representation of any PDF value. [`PdfObjectType`] is the
+//! trait that encodes a value in PDF syntax.
 use crate::LowTuxPdfError;
 mod dictionary;
 mod generic_object;
@@ -10,21 +14,37 @@ pub use object_id::*;
 pub use stream::*;
 pub use string::*;
 
+/// A value that writes raw bytes into the file. Unlike [`PdfObjectType`], it is not
+/// necessarily a PDF object, so headers and content operations implement it too.
 pub trait PdfType {
+    /// Writes the value, consuming it.
+    ///
+    /// # Errors
+    /// Returns an error if writing to `writer` fails.
     fn write<W>(self, writer: &mut W) -> Result<(), LowTuxPdfError>
     where
         W: std::io::Write;
 
+    /// Writes the value without consuming it.
+    ///
+    /// # Errors
+    /// Returns an error if writing to `writer` fails.
     fn write_borrowed<W>(&self, writer: &mut W) -> Result<(), LowTuxPdfError>
     where
         W: std::io::Write;
 
+    /// An estimate of the written size in bytes, used to preallocate buffers.
     fn size_hint(&self) -> usize {
         0
     }
+    /// The exact written size in bytes, if it can be known without writing.
     fn exact_size(&mut self) -> Option<usize> {
         None
     }
+    /// Writes the value into a new `Vec<u8>`.
+    ///
+    /// # Errors
+    /// Returns an error if writing the value fails.
     fn write_to_vec(self) -> Result<Vec<u8>, LowTuxPdfError>
     where
         Self: Sized,
@@ -56,6 +76,7 @@ impl PdfType for Vec<u8> {
         Ok(())
     }
 }
+/// A PDF version as `(major, minor)`, written as the `%PDF-major.minor` header. Defaults to 1.7.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PdfVersion(pub u8, pub u8);
 impl From<(u8, u8)> for PdfVersion {
@@ -99,27 +120,41 @@ macro_rules! copy_encode {
 pub(crate) use copy_encode;
 /// A trait for the PDF Object Types such as Numbers, Booleans, Arrays, Dictionaries, etc.
 pub trait PdfObjectType {
+    /// Encodes the object in PDF syntax, consuming it.
+    ///
+    /// # Errors
+    /// Returns an error if writing to `writer` fails.
     fn encode<W>(self, writer: &mut W) -> Result<(), LowTuxPdfError>
     where
         W: std::io::Write,
         Self: Sized;
 
+    /// Encodes the object in PDF syntax without consuming it.
+    ///
+    /// # Errors
+    /// Returns an error if writing to `writer` fails.
     fn encode_borrowed<W>(&self, writer: &mut W) -> Result<(), LowTuxPdfError>
     where
         W: std::io::Write;
+    /// Whether whitespace is needed before this object to separate it from the previous token.
+    ///
+    /// Self-delimiting objects such as names, arrays, and dictionaries return false.
     fn requires_separator(&self) -> bool {
         true
     }
 
+    /// Whether whitespace is needed after this object before the next token.
     fn requires_end_separator(&self) -> bool {
         true
     }
 
+    /// A human-readable name of the object type, used in error messages.
     fn type_name(&self) -> &'static str {
         std::any::type_name::<Self>()
     }
 }
 
+/// The PDF `null` object.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Null;
 impl PdfObjectType for Null {

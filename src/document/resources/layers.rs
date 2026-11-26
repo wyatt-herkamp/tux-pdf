@@ -11,21 +11,27 @@ use crate::{
 
 use super::{IdType, ObjectMapType};
 
+/// The layers (optional content groups) registered on a document.
 #[derive(Debug, PartialEq, Default, Clone)]
 pub struct PdfLayerMap {
+    /// Layers keyed by ID.
     pub map: BTreeMap<LayerId, Layer>,
 }
 impl PdfLayerMap {
+    /// Returns the layer with this ID, if any.
     pub fn get_layer(&self, id: &LayerId) -> Option<&Layer> {
         self.map.get(id)
     }
+    /// Returns the layer with this ID mutably, for adding content to it.
     pub fn get_layer_mut(&mut self, id: &LayerId) -> Option<&mut Layer> {
         self.map.get_mut(id)
     }
+    /// Returns a copy of the layer's content, if the layer exists.
     pub fn clone_layer_content(&self, id: &LayerId) -> Option<Vec<PdfObject>> {
         self.map.get(id).map(|layer| layer.operations.clone())
     }
 
+    /// Creates an empty layer named `name` and returns its new random ID.
     pub fn create_layer(&mut self, name: &str) -> LayerId {
         let id = LayerId::new_random();
         self.map.insert(id.clone(), Layer::new(name));
@@ -39,6 +45,7 @@ impl ObjectMapType for PdfLayerMap {
         self.map.contains_key(id)
     }
 }
+/// Identifies a [`Layer`] registered in a [`PdfLayerMap`].
 #[derive(Debug, PartialEq, Clone, Eq, PartialOrd, Ord, Hash)]
 pub struct LayerId(pub(crate) String);
 impl IdType for LayerId {
@@ -73,10 +80,15 @@ impl IdType for LayerId {
 /// This could be a good way to save some space in the PDF file.
 #[derive(Debug, PartialEq, Clone, Default)]
 pub struct Layer {
+    /// Name shown in the viewer's layer panel.
     pub name: String,
+    /// Content drawn on this layer.
     pub operations: Vec<PdfObject>,
+    /// Application that created the layer.
     pub creator: Option<String>,
+    /// Intended use of the layer.
     pub intent: LayerIntent,
+    /// Kind of content the layer holds.
     pub usage: LayerSubtype,
 }
 impl LayerType for Layer {
@@ -86,6 +98,7 @@ impl LayerType for Layer {
     }
 }
 impl Layer {
+    /// Creates an empty layer named `name`.
     pub fn new(name: &str) -> Self {
         Self {
             name: name.to_string(),
@@ -93,12 +106,15 @@ impl Layer {
         }
     }
 
+    /// Sets [`creator`](Self::creator).
     pub fn set_creator(&mut self, creator: impl Into<String>) {
         self.creator = Some(creator.into());
     }
+    /// Sets [`intent`](Self::intent).
     pub fn set_intent(&mut self, intent: LayerIntent) {
         self.intent = intent;
     }
+    /// Sets [`usage`](Self::usage).
     pub fn set_usage(&mut self, usage: LayerSubtype) {
         self.usage = usage;
     }
@@ -109,14 +125,19 @@ impl Layer {
     }
 }
 
+/// The kind of content a layer holds.
 #[derive(Debug, PartialEq, Clone, Default)]
 pub enum LayerSubtype {
+    /// General artwork.
     #[default]
     Artwork,
 }
+/// The intended use of a layer (the optional content group `/Intent`).
 #[derive(Debug, PartialEq, Clone, Default)]
 pub enum LayerIntent {
+    /// Content meant for viewing.
     View,
+    /// Content meant for design work, such as guides or annotations.
     #[default]
     Design,
 }

@@ -1,3 +1,4 @@
+//! Conversion of date-times into PDF date strings (PDF 32000-1:2008 §7.9.4).
 use jiff::ZonedDateTime;
 use tux_pdf_low::types::Object;
 
@@ -15,9 +16,12 @@ pub fn format_pdf_date(date_time: &ZonedDateTime) -> String {
         offset_minutes % 60
     )
 }
+/// A date-time that can be written into a PDF, such as in the document info dictionary.
 pub trait PdfDateTimeType {
+    /// Formats as a PDF date string: `D:YYYYMMDDHHmmSS+HH'mm`.
     fn format_pdf_date_time(&self) -> String;
 
+    /// Formats as a PDF date string wrapped in a string literal object.
     fn format_into_object(&self) -> Object {
         Object::string_literal_owned(self.format_pdf_date_time())
     }

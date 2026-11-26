@@ -7,12 +7,19 @@ use crate::{
     units::Pt,
 };
 
+/// Overrides part of the block's [`TextStyle`](crate::graphics::TextStyle) for one
+/// [`TextLine`](crate::graphics::TextLine) or [`TextItem`](crate::graphics::TextItem).
 #[derive(Debug, Clone, PartialEq)]
 pub enum TextModifier {
+    /// Changes the font size.
     FontSize(Pt),
+    /// Changes the font. The font must be registered on the document.
     Font(FontRef),
+    /// Raises (positive) or lowers (negative) the baseline (`Ts`), for superscript or subscript.
     TextRise(Pt),
+    /// Extra space added after every character (`Tc`).
     CharacterSpacing(Pt),
+    /// Extra space added after every space character (`Tw`).
     WordSpacing(Pt),
 }
 

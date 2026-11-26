@@ -14,6 +14,7 @@ use crate::{
     utils::Merge,
 };
 mod types;
+/// Iterates over the rows of a [`TableLayout`], header row first.
 pub struct TableRowPlacementIter<'a> {
     table_rect: &'a TableLayout,
     current_row: usize,
@@ -34,6 +35,7 @@ impl<'a> Iterator for TableRowPlacementIter<'a> {
         Some(column_locations)
     }
 }
+/// Yields the content position of each cell in a single row, in column order.
 pub struct TableColumnPlacementIter<'a> {
     table_rect: &'a TableLayout,
     row: usize,
@@ -86,6 +88,7 @@ impl TableLayout {
         Some(PdfPosition { x, y })
     }
 
+    /// Iterates over each row's cell content positions, header row first.
     pub fn row_iter(&self) -> TableRowPlacementIter<'_> {
         TableRowPlacementIter {
             table_rect: self,

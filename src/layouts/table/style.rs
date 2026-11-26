@@ -15,10 +15,14 @@ use super::builder::TableColumnMinWidth;
 /// Currently cell styles are not supported
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CellStyle {
+    /// Background color of the cell.
     pub fill_color: Option<Color>,
+    /// Color of the cell border.
     pub border_color: Option<Color>,
+    /// Width of the cell border.
     pub border_width: Option<Pt>,
 }
+/// Styling for a single table column.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ColumnStyle {
     /// Will set the maximum width of the column
@@ -31,9 +35,13 @@ pub struct ColumnStyle {
 /// Row Styles are the styles that are applied to the entire row
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RowStyles {
+    /// Text style overrides, merged over [`TableStyles::text_styles`].
     pub text_style: Option<PartialOrFullTextStyle>,
+    /// Background color of the row.
     pub background_color: Option<Color>,
+    /// Color of the row's borders.
     pub border_color: Option<Color>,
+    /// Width of the row's borders.
     pub border_width: Option<Pt>,
 }
 impl From<RowStyles> for GridStyleGroup {
@@ -84,6 +92,9 @@ impl Merge<RowStyles> for GridStyleGroup {
     }
 }
 
+/// Styling for a whole [`Table`](super::Table).
+///
+/// Row and header styles are layered on top of these defaults.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TableStyles {
     /// Overrides for styles for the header

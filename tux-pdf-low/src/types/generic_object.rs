@@ -14,7 +14,7 @@ pub enum Object {
     Real(f32),
     /// A string object
     ///
-    /// See [PdfString]
+    /// See [`PdfString`]
     String(PdfString),
     /// A dictionary object
     ///
@@ -57,6 +57,9 @@ impl Object {
     /// If the value is single element array, it will be converted into a single object
     ///
     /// Otherwise, it will be converted into an array object
+    ///
+    /// # Panics
+    /// Does not panic in practice: the inner `unwrap` only runs when the vector has one element.
     pub fn maybe_array<T>(value: Vec<T>) -> Self
     where
         T: Into<Object>,
@@ -146,6 +149,7 @@ macro_rules! as_type {
     ) => {
 
         $(
+            #[doc = concat!("Returns the inner value if this is an [`Object::", stringify!($variant), "`].")]
             pub fn $fn_name(&self) -> Option<&$type> {
                 match self {
                     Object::$variant(v) => Some(v),
@@ -276,9 +280,12 @@ impl PdfObjectType for Object {
         }
     }
 }
+/// Either `null` or a value. Used in arrays such as `/DecodeParms`, where entries may be null.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NullOrObject<Obj = Object> {
+    /// The `null` object.
     Null,
+    /// A value.
     Object(Obj),
 }
 impl<Obj> From<NullOrObject<Obj>> for Object

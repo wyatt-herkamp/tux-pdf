@@ -1,9 +1,9 @@
 /*!
- * PDF Image XObject
+ * PDF Image `XObject`
  *
  * Loading them will require you to use the `image` crate.
  *
- * I have all features disabled for the `image` crate as I just need the Decoder type and the DynamicImage type.
+ * I have all features disabled for the `image` crate as I just need the Decoder type and the `DynamicImage` type.
  *
  * If you would like to add images add the image crate to your `Cargo.toml` file.
  */
@@ -25,14 +25,21 @@ use crate::{
     units::Px,
 };
 
+/// An image to embed in the document. Register it with
+/// [`PdfDocument::add_xobject`](crate::document::PdfDocument::add_xobject).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PdfXObjectImage {
+    /// The color data.
     pub image: PdfXObjectImageData,
+    /// The alpha channel split out of an RGBA image, as a grayscale image.
     pub mask: Option<PdfXObjectImageData>,
 }
 
 impl PdfXObjectImage {
     /// Load an image from an image decoder
+    ///
+    /// # Errors
+    /// Returns an error if decoding fails or the image's color type is not supported.
     pub fn load_from_decoder<T>(image: T) -> Result<Self, TuxPdfError>
     where
         T: ImageDecoder,
@@ -47,6 +54,9 @@ impl PdfXObjectImage {
         Ok(PdfXObjectImage { image, mask })
     }
     /// Embed already-encoded JPEG data without decoding it. The bytes are written with `/DCTDecode`.
+    ///
+    /// # Errors
+    /// Returns [`TuxPdfError::JpegHeaderError`] if the JPEG header cannot be read.
     pub fn from_jpeg_bytes(data: Vec<u8>) -> Result<Self, TuxPdfError> {
         let info = jpeg::read_jpeg_info(&data)?;
         let color_space = match info.components {
@@ -77,6 +87,9 @@ impl PdfXObjectImage {
         })
     }
     /// Load an image from a dynamic image
+    ///
+    /// # Errors
+    /// Returns an error if the image's color type is not supported.
     pub fn load_from_dynamic_image(image: DynamicImage) -> Result<Self, TuxPdfError> {
         let color_type = image.color();
         let (width, height) = image.dimensions();
@@ -86,12 +99,14 @@ impl PdfXObjectImage {
         Ok(PdfXObjectImage { image, mask })
     }
 }
+/// One image stream: pixel data plus the properties needed to interpret it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PdfXObjectImageData {
     /// Width of the image (original width, not scaled width)
     pub size: Size<Px>,
     /// Color space (Greyscale, RGB, CMYK)
     pub color_space: ColorSpace,
+    /// Bits per color component.
     pub bits_per_component: ColorBits,
     /// Should the image be interpolated when scaled?
     pub interpolate: bool,
@@ -99,7 +114,7 @@ pub struct PdfXObjectImageData {
     pub image_data: Vec<u8>,
     /// Decompression filter for `image_data`, if `None` assumes uncompressed raw pixels in the expected color format.
     pub image_filter: Option<ImageFilter>,
-    /// SoftMask for transparency, if `None` assumes no transparency. See page 444 of the adope pdf 1.4 reference
+    /// `SoftMask` for transparency, if `None` assumes no transparency. See page 444 of the adope pdf 1.4 reference
     pub smask: Option<ObjectId>,
     /// Required bounds to clip the image, in unit space
     /// Default value: Identity matrix (`[1 0 0 1 0 0]`) - used when value is `None`
@@ -153,6 +168,13 @@ impl PdfXObjectImageData {
         Ok((img, img_mask))
     }
 
+    /// Builds the image `XObject` stream.
+    ///
+    /// # Errors
+    /// Currently always returns `Ok`.
+    ///
+    /// # Panics
+    /// Panics if `image_data` is empty.
     pub fn into_stream(mut self) -> Result<Stream, TuxPdfError> {
         if self.image_data.is_empty() {
             todo!("Handle empty image data")
@@ -192,40 +214,59 @@ impl PdfXObjectImageData {
     }
 }
 
+/// Raw pixel data by sample type.
 #[derive(Debug, Clone, PartialEq, PartialOrd)]
 pub enum ImageData {
-    // 8-bit image data
+    /// 8-bit image data
     U8(Vec<u8>),
-    // 16-bit image data
+    /// 16-bit image data
     U16(Vec<u16>),
-    // HDR image data
+    /// HDR image data
     F32(Vec<f32>),
 }
 
+/// Pixel layout: channel order and sample size.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ImageFormat {
+    /// 8-bit single channel.
     R8,
+    /// 8-bit two channels.
     RG8,
+    /// 8-bit RGB.
     RGB8,
+    /// 8-bit RGB with alpha.
     RGBA8,
+    /// 16-bit single channel.
     R16,
+    /// 16-bit two channels.
     RG16,
+    /// 16-bit RGB.
     RGB16,
+    /// 16-bit RGB with alpha.
     RGBA16,
+    /// 8-bit BGR.
     BGR8,
+    /// 8-bit BGR with alpha.
     BGRA8,
+    /// 32-bit float RGB.
     RGBF32,
+    /// 32-bit float RGB with alpha.
     RGBAF32,
 }
 /// Describes the format the image bytes are compressed with.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ImageFilter {
+    /// ASCII base-85 encoding.
     Ascii85,
+    /// LZW compression.
     Lzw,
+    /// JPEG (DCT) compression.
     DCT,
+    /// JPEG 2000 compression.
     JPX,
 }
 impl ImageFilter {
+    /// Returns the PDF filter name, such as `DCTDecode`.
     pub fn filter_name(&self) -> &'static str {
         match self {
             ImageFilter::Ascii85 => "ASCII85Decode",

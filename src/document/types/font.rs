@@ -13,16 +13,17 @@ use tux_pdf_low::{
 use super::PdfDirectoryType;
 /// A font subtype
 ///
-/// Use [BuiltinFontSubType] for built-in fonts
+/// Use [`BuiltinFontSubType`] for built-in fonts
 ///
-/// Use [Type1Font] for Type1 fonts
+/// Use [`Type1Font`] for Type1 fonts
 pub trait FontSubType {
     /// The font's subtype
     fn sub_type(&self) -> &str;
 
+    /// Writes the subtype-specific entries into the font dictionary.
     fn write_to_dictionary(&self, dict: &mut Dictionary);
 }
-/// Yes they share the same sub type as [Type1Font]
+/// Yes they share the same sub type as [`Type1Font`]
 /// But basically most of the parameters all have a claus saying except for the 14 built-in fonts
 #[derive(Debug, Clone, Default)]
 pub struct BuiltinFontSubType;
@@ -39,10 +40,15 @@ impl FontSubType for BuiltinFontSubType {
 ///
 /// Section 9.6.2
 pub struct Type1Font {
+    /// First character code in `widths`.
     pub first_char: i64,
+    /// Last character code in `widths`.
     pub last_char: i64,
+    /// Glyph widths for `first_char..=last_char`, in thousandths of a text unit.
     pub widths: Vec<Object>,
+    /// The font descriptor.
     pub font_descriptor: ObjectId,
+    /// `CMap` that maps character codes to Unicode, for text extraction.
     pub to_unicode: Option<Stream>,
 }
 impl FontSubType for Type1Font {
@@ -59,8 +65,13 @@ impl FontSubType for Type1Font {
         }
     }
 }
+/// A composite (Type 0) font, used for embedded TrueType fonts.
+///
+/// Section 9.7
 pub struct Type0Font {
+    /// The CID font this font wraps. PDF allows exactly one.
     pub descendant_fonts: Vec<Dictionary>,
+    /// `CMap` stream that maps character codes to Unicode, for text extraction.
     pub to_unicode: Option<ObjectId>,
 }
 impl FontSubType for Type0Font {
@@ -81,8 +92,10 @@ impl FontSubType for Type0Font {
         }
     }
 }
+/// A font's character encoding.
 #[derive(Debug, PartialEq, Clone, Eq, PartialOrd, Ord, EnumString, AsRefStr, Display)]
 pub enum FontEncoding {
+    /// Windows code page 1252. Used for the built-in fonts.
     #[strum(serialize = "WinAnsiEncoding")]
     WinAnsiEncoding,
     /// The horizontal identify mapping for 2-byte CIDs
@@ -94,11 +107,12 @@ pub enum FontEncoding {
     #[strum(serialize = "Identity-V")]
     IdentityV,
 }
+/// A font dictionary.
 #[derive(Debug, Builder)]
 pub struct FontObject<'font, SubType: FontSubType> {
     /// The font's subtype
     ///
-    /// See [FontSubType]
+    /// See [`FontSubType`]
     pub sub_type: SubType,
     /// The font's encoding
     pub encoding: Option<FontEncoding>,

@@ -32,16 +32,20 @@ where
 /// An empty `pattern` produces a solid line.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct LineDash {
+    /// Alternating dash and gap lengths.
     pub pattern: Vec<Pt>,
+    /// How far into the pattern the line starts.
     pub phase: Pt,
 }
 impl LineDash {
+    /// Creates a dash pattern. For example `[3pt, 2pt]` draws 3pt dashes with 2pt gaps.
     pub fn new(pattern: impl Into<Vec<Pt>>, phase: Pt) -> Self {
         Self {
             pattern: pattern.into(),
             phase,
         }
     }
+    /// A solid line with no dashes.
     pub fn solid() -> Self {
         Self::default()
     }
@@ -57,11 +61,18 @@ impl LineDash {
     }
 }
 
+/// Graphics state settings for the lines and shapes that follow.
+///
+/// Only the fields that are `Some` are written; the rest keep their current value.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct GraphicStyles {
+    /// Stroke width (`w`).
     pub line_width: Option<Pt>,
+    /// Stroke dash pattern (`d`).
     pub dash: Option<LineDash>,
+    /// Fill (non-stroking) color.
     pub fill_color: Option<Color>,
+    /// Outline (stroking) color.
     pub outline_color: Option<Color>,
 }
 impl RectangleStyleType for GraphicStyles {
@@ -99,11 +110,17 @@ impl PdfObjectType for GraphicStyles {
     }
 }
 
+/// Overrides for a [`GraphicStyles`]. Fields that are `Some` replace the base style's value
+/// when merged.
 #[derive(Debug, PartialEq, Clone, Default)]
 pub struct PartialGraphicStyles {
+    /// Overrides [`GraphicStyles::line_width`].
     pub line_width: Option<Pt>,
+    /// Overrides [`GraphicStyles::dash`].
     pub dash: Option<LineDash>,
+    /// Overrides [`GraphicStyles::fill_color`].
     pub fill_color: Option<Color>,
+    /// Overrides [`GraphicStyles::outline_color`].
     pub outline_color: Option<Color>,
 }
 impl IsEmpty for PartialGraphicStyles {
@@ -134,6 +151,7 @@ impl PdfObjectType for PartialGraphicStyles {
         Ok(())
     }
 }
+/// Either a full [`GraphicStyles`] or a set of overrides for one.
 pub type PartialOrFullGraphicStyle = PartailOrFull<PartialGraphicStyles>;
 impl PartialStruct for PartialGraphicStyles {
     type FullStruct = GraphicStyles;

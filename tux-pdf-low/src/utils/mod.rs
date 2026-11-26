@@ -1,19 +1,26 @@
+//! Writing helpers used when serializing a document.
 use std::io::Write;
 pub mod write;
+/// A [`Write`] wrapper that counts the bytes written through it.
+///
+/// The byte count gives each object's offset for the cross-reference section.
 pub struct CountingWriter<W> {
     writer: W,
     count: usize,
 }
 
 impl<W> CountingWriter<W> {
+    /// Wraps `writer` with a count starting at zero.
     pub fn new(writer: W) -> Self {
         CountingWriter { writer, count: 0 }
     }
 
+    /// Returns the wrapped writer.
     pub fn into_inner(self) -> W {
         self.writer
     }
 
+    /// The number of bytes written so far.
     pub fn count(&self) -> usize {
         self.count
     }

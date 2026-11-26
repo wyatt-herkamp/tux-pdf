@@ -10,14 +10,20 @@ pub use layers::*;
 use thiserror::Error;
 pub use xobject::*;
 
+/// Content referenced a resource that is not registered on the document.
 #[derive(Debug, PartialEq, Clone, Error)]
 pub enum ResourceNotRegistered {
+    /// An external font.
     #[error("Font not registered: {0:?}")]
     FontId(FontId),
+    /// A built-in font that was never passed to
+    /// [`PdfFontMap::register_builtin_font`].
     #[error("Builtin font not registered: {0:?}")]
     BuiltinFontNotRegistered(BuiltinFont),
+    /// An `XObject` such as an image.
     #[error("XObject not registered: {0:?}")]
     XObjectId(XObjectId),
+    /// A layer.
     #[error("Layer not registered: {0:?}")]
     LayerId(LayerId),
 }
@@ -32,11 +38,12 @@ impl From<FontRef> for ResourceNotRegistered {
     }
 }
 
+/// Resources shared by every page of a document.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct PdfResources {
-    /// Fonts found in the PDF file, indexed by the sha256 of their contents
+    /// Fonts used by the document
     pub fonts: PdfFontMap,
-    /// XObjects (forms, images, embedded PDF contents, etc.)
+    /// `XObjects` (forms, images, embedded PDF contents, etc.)
     pub xobjects: XObjectMap,
     /// Map of explicit extended graphics states
     //pub extgstates: ExtendedGraphicsStateMap,
@@ -48,27 +55,35 @@ pub struct PdfResources {
     pub(crate) emoji_cache: EmojiGlyphCache,
 }
 impl PdfResources {
+    /// Looks up a registered font. Returns `None` if `font_id` is not registered.
     pub fn get_font_type(&self, font_id: &FontRef) -> Option<InternalFontTypes<'_>> {
         self.fonts.internal_font_type(font_id)
     }
 }
+/// A string identifier for a resource, used as its name in the PDF resource dictionary.
 pub trait IdType: Debug + Send + Sync {
+    /// Creates a new random ID.
     fn new_random() -> Self
     where
         Self: Sized;
 
+    /// Appends a random suffix, used to make a requested ID unique.
     fn add_random_suffix(self) -> Self
     where
         Self: Sized;
 
+    /// Returns the ID as a string slice.
     fn as_str(&self) -> &str;
+    /// Converts the ID into a `String`.
     fn into_string(self) -> String
     where
         Self: Sized;
+    /// Returns the ID's bytes.
     #[inline]
     fn bytes(&self) -> &[u8] {
         self.as_str().as_bytes()
     }
+    /// Converts the ID into its bytes.
     #[inline]
     fn into_bytes(self) -> Vec<u8>
     where

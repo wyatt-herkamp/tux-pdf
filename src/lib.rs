@@ -1,3 +1,51 @@
+//! A PDF generator for reports, invoices, and other documents built from tables and text.
+//!
+//! Start with a [`PdfDocument`](document::PdfDocument), register fonts and images on its
+//! [`resources`](document::PdfDocument::resources), add content to
+//! [`PdfPage`](page::PdfPage)s, then save it.
+//!
+//! ```
+//! use tux_pdf::{
+//!     document::{BuiltinFont, PdfDocument},
+//!     graphics::{LayerType, PdfPosition, TextBlock, text::TextStyle},
+//!     page::{PdfPage, page_sizes::A4},
+//!     units::UnitType,
+//! };
+//!
+//! # fn main() -> tux_pdf::TuxPdfResult<()> {
+//! let mut doc = PdfDocument::new("Hello World");
+//! let font_ref = doc.resources.fonts.register_builtin_font(BuiltinFont::Helvetica);
+//!
+//! let mut page = PdfPage::new_from_page_size(A4);
+//! let text = TextBlock::from("Hello World")
+//!     .with_style(TextStyle {
+//!         font_ref,
+//!         font_size: 12.0.pt(),
+//!         ..Default::default()
+//!     })
+//!     .with_position(PdfPosition::new(10.0.pt(), 800.0.pt()));
+//! page.add_to_layer(text)?;
+//! doc.add_page(page);
+//!
+//! let mut output = Vec::new();
+//! doc.save_to(&mut output)?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # Modules
+//! - [`document`]: the document, its metadata, and shared resources (fonts, images, layers).
+//! - [`page`]: pages and standard page sizes.
+//! - [`graphics`]: text, images, shapes, lines, colors, and styling.
+//! - [`layouts`]: higher-level layouts such as tables and flex/grid layouts.
+//! - [`units`]: length units such as [`Pt`](units::Pt) and [`Mm`](units::Mm).
+//!
+//! # Features
+//! - `svg` (default): rasterizes SVG emoji glyphs with `resvg`.
+//! - `taffy` (default): flex and grid layouts through `layouts::taffy_layout`.
+//! - `export-taffy` (default): re-exports the `taffy` crate as `layouts::taffy_crate`.
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![warn(missing_docs)]
 use document::{FontRef, ResourceNotRegistered};
 pub mod layouts;
 use layouts::{LayoutError, table::TableError};
@@ -9,30 +57,43 @@ pub mod page;
 pub mod time_impl;
 pub mod units;
 pub(crate) mod utils;
+/// Every error tux-pdf can return.
 #[derive(Debug, Error)]
 pub enum TuxPdfError {
+    /// A font, image, or other resource was used without being registered on the document.
     #[error(transparent)]
     ResourceNotRegistered(#[from] ResourceNotRegistered),
+    /// A reference pointed at the wrong kind of object. Holds the expected kind.
     #[error("Invalid Reference. Expected reference to {0}")]
     InvalidReference(&'static str),
+    /// The document was saved without any pages.
     #[error("No pages created")]
     NoPagesCreated,
+    /// An object ID could not be parsed or resolved.
     #[error("Invalid object id: {0}")]
     InvalidObjectId(String),
+    /// An object was inserted under an ID that is already taken.
     #[error("ObjectID already exists: {0}")]
     ObjectCollectionError(String),
+    /// Writing the output failed.
     #[error(transparent)]
     IOError(#[from] std::io::Error),
+    /// A font file could not be parsed.
     #[error(transparent)]
     FontParseError(#[from] skrifa::raw::ReadError),
+    /// The `image` crate failed to decode an image.
     #[error(transparent)]
     ImageCrateError(#[from] image::ImageError),
+    /// The image's color type has no PDF equivalent.
     #[error("Unsupported image color type: {0:?}")]
     UnsupportedImageColorType(image::ColorType),
+    /// A JPEG header could not be read.
     #[error(transparent)]
     JpegHeaderError(#[from] document::jpeg::JpegHeaderError),
+    /// A layout (table, taffy) could not be computed.
     #[error(transparent)]
     LayoutError(#[from] LayoutError),
+    /// An error from the low-level PDF writer in `tux-pdf-low`.
     #[error(transparent)]
     InternalError(#[from] tux_pdf_low::LowTuxPdfError),
 }
@@ -46,7 +107,9 @@ impl From<TableError> for TuxPdfError {
         LayoutError::TableError(table_error).into()
     }
 }
+/// A [`Result`] whose error is [`TuxPdfError`].
 pub type TuxPdfResult<T> = Result<T, TuxPdfError>;
+/// Common imports: the unit types and the [`UnitType`](units::UnitType) extension trait.
 pub mod prelude {
     pub use super::units::*;
 }

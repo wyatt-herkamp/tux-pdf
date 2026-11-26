@@ -16,9 +16,12 @@ use super::shapes::OutlineRect;
 ///
 /// Wrapped in an Allowing one of the specified units to be undefined
 pub type SizeOptionPt = Size<Option<Pt>>;
+/// A width and height.
 #[derive(Debug, Default, Copy, Clone, PartialEq)]
 pub struct Size<U = Pt> {
+    /// Horizontal extent.
     pub width: U,
+    /// Vertical extent.
     pub height: U,
 }
 #[cfg(feature = "taffy")]
@@ -70,6 +73,7 @@ impl Size<Px> {
     }
 }
 impl<U> Size<U> {
+    /// Returns a copy with the width multiplied by `scale`.
     pub fn scale_width(&self, scale: f32) -> Size<U>
     where
         U: Copy + Into<f32> + From<f32>,
@@ -77,6 +81,7 @@ impl<U> Size<U> {
         let width: f32 = self.width.into();
         Size::new(U::from(width * scale), self.height)
     }
+    /// Returns a copy with the height multiplied by `scale`.
     pub fn scale_height(&self, scale: f32) -> Size<U>
     where
         U: Copy + Into<f32> + From<f32>,
@@ -84,6 +89,7 @@ impl<U> Size<U> {
         let height: f32 = self.height.into();
         Size::new(self.width, U::from(height * scale))
     }
+    /// Returns a copy with the width multiplied by `scale_x` and the height by `scale_y`.
     pub fn scale(&self, scale_x: f32, scale_y: f32) -> Size<U>
     where
         U: Copy + Into<f32> + From<f32>,
@@ -137,15 +143,18 @@ where
 }
 
 impl<U> Size<U> {
+    /// Creates a size from a width and height.
     pub const fn new(width: U, height: U) -> Self {
         Self { width, height }
     }
+    /// Returns the size with width and height swapped, such as a landscape page size.
     pub const fn landscape(&self) -> Self
     where
         U: Copy,
     {
         Self::new(self.height, self.width)
     }
+    /// Returns the top-left corner of an area of this size anchored at the origin: `(0, height)`.
     pub fn top_left_point(&self) -> PdfPosition<U>
     where
         U: Default + Copy,
@@ -174,9 +183,17 @@ where
     }
 }
 
+/// Content whose rendered size can be measured before it is drawn, such as text.
 pub trait RenderSize {
+    /// Settings that affect the size, such as a [`TextStyle`] for text.
     type Settings: Debug;
+    /// Error returned when the size cannot be measured.
     type Error: std::error::Error;
+    /// Measures the content as it would be rendered with `settings`.
+    ///
+    /// # Errors
+    /// For text, returns [`ResourceNotRegistered`] if the style's font is not registered
+    /// on `document`.
     fn render_size(
         &self,
         document: &crate::document::PdfDocument,

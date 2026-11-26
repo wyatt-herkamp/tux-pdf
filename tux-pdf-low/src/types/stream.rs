@@ -6,6 +6,10 @@ use super::{
     dictionary::Dictionary,
 };
 
+/// A PDF stream object: a dictionary followed by `stream ... endstream` data (PDF 1.7 §7.3.8).
+///
+/// `D` is the stream dictionary, either a plain [`Dictionary`] or a typed [`DictionaryType`].
+/// `/Length` is filled in when the stream is encoded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stream<D = Dictionary, Content: PdfType = Vec<u8>> {
     /// The dictionary of the stream
@@ -18,6 +22,10 @@ pub struct Stream<D = Dictionary, Content: PdfType = Vec<u8>> {
     pub start_position: Option<usize>,
 }
 impl<D, Content: PdfType> Stream<D, Content> {
+    /// Serializes the content into bytes, so the stream's length is known.
+    ///
+    /// # Errors
+    /// Returns an error if writing the content fails.
     pub fn encode_content_to_vec(self) -> Result<Stream<D, Vec<u8>>, LowTuxPdfError> {
         let new_content = self.content.write_to_vec()?;
         Ok(Stream {
@@ -27,6 +35,7 @@ impl<D, Content: PdfType> Stream<D, Content> {
             start_position: self.start_position,
         })
     }
+    /// Sets [`allows_compression`](Self::allows_compression).
     pub fn with_compression(self, value: bool) -> Self {
         Stream {
             allows_compression: value,
@@ -59,6 +68,7 @@ where
     }
 }
 impl<Content: PdfType, D> Stream<D, Content> {
+    /// Creates a stream with compression allowed.
     pub fn new(dict: D, content: Content) -> Stream<D, Content> {
         Stream {
             dictionary: dict,

@@ -6,6 +6,7 @@ use skrifa::FontRef;
 use crate::TuxPdfError;
 
 use super::SkrifaFont;
+/// A TrueType/OpenType font whose bytes are owned (and cheaply cloned through an `Arc`).
 #[derive(Clone, PartialEq)]
 pub struct OwnedPdfTtfFont {
     data: Arc<[u8]>,
@@ -31,15 +32,23 @@ impl SkrifaFont for OwnedPdfTtfFont {
 }
 
 impl OwnedPdfTtfFont {
-    /// Create a new instance of [OwnedPdfTtfFont] from a reader
+    /// Create a new instance of [`OwnedPdfTtfFont`] from a reader
     ///
     /// If index is not known use 0
+    ///
+    /// # Errors
+    /// Returns an error if reading fails or if the data is not a valid font at `index`.
     pub fn new_from_reader<R: std::io::Read>(mut font: R, index: u32) -> Result<Self, TuxPdfError> {
         let mut buf = Vec::<u8>::new();
         font.read_to_end(&mut buf)?;
         Self::new_vec(buf, index)
     }
-    /// Create a new instance of [OwnedPdfTtfFont] from a vector of bytes
+    /// Create a new instance of [`OwnedPdfTtfFont`] from a vector of bytes
+    ///
+    /// `index` selects the face in a font collection. Use 0 for a single-font file.
+    ///
+    /// # Errors
+    /// Returns [`TuxPdfError::FontParseError`] if the data is not a valid font at `index`.
     pub fn new_vec(data: Vec<u8>, index: u32) -> Result<Self, TuxPdfError> {
         FontRef::from_index(&data, index)?;
         Ok(Self {
@@ -47,6 +56,7 @@ impl OwnedPdfTtfFont {
             index,
         })
     }
+    /// Returns the raw font bytes.
     pub fn as_slice(&self) -> &[u8] {
         &self.data
     }

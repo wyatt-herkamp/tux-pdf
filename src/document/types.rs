@@ -11,13 +11,19 @@ use tux_pdf_low::{
 };
 
 use super::{PageLayout, PageMode};
+/// A value that can be written as a PDF object.
 pub trait PdfType {
+    /// Converts the value into a PDF object.
     fn into_object(self) -> Object;
 }
+/// A value that is written as a PDF dictionary.
 pub trait PdfDirectoryType {
+    /// The dictionary's `/Type` value, such as `Page` or `Catalog`.
     fn dictionary_type_key() -> &'static str;
+    /// Converts the value into a dictionary.
     fn into_dictionary(self) -> Dictionary;
 
+    /// Merges this value's entries into `dict`, overwriting keys that already exist.
     fn write_to_directory(self, dict: &mut Dictionary)
     where
         Self: Sized,
@@ -27,6 +33,7 @@ pub trait PdfDirectoryType {
             dict.set(key, value.clone());
         }
     }
+    /// Converts the value into a dictionary object.
     #[inline(always)]
     fn into_object(self) -> Object
     where
@@ -52,6 +59,7 @@ pub struct PagesObject {
     ///
     /// Includes Count key that indicates the number of pages in the document
     pub kids: Vec<ObjectId>,
+    /// Resource dictionary inherited by every page.
     pub resources: Option<ObjectId>,
 }
 impl PdfDirectoryType for PagesObject {
@@ -72,20 +80,24 @@ impl PdfDirectoryType for PagesObject {
         dict
     }
 }
-/// Table 28 – Entries in a page object
+/// The document catalog, the root of the object tree.
+///
+/// Table 28 – Entries in the catalog dictionary
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CatalogObject {
     /// /Pages dictionary object id
     pub pages: ObjectId,
-    //// PageLayout
+    /// `/PageLayout`
     pub page_layout: PageLayout,
-    /// PageMode
+    /// `/PageMode`
     pub page_mode: PageMode,
-    /// Lang
+    /// `/Lang`
     pub language: Option<String>,
 
+    /// `/OCProperties`: the document's layers. Required when any layer is used.
     pub oc_properties: Option<OptionalContentProperties>,
 
+    /// `/OpenAction`: action run when the document is opened.
     pub open_action: Option<PdfAction>,
 }
 impl PdfDirectoryType for CatalogObject {
@@ -121,10 +133,14 @@ impl PdfDirectoryType for CatalogObject {
     }
 }
 
+/// A resource dictionary: the named fonts, `XObjects`, and properties content can use.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Resources {
+    /// `/Font`
     pub font: Option<ReferenceOrObject<Dictionary>>,
+    /// `/XObject`
     pub xobject: Option<ReferenceOrObject<Dictionary>>,
+    /// `/Properties`, which maps names to optional content groups.
     pub properties: Option<Dictionary>,
 }
 impl PdfDirectoryType for Resources {
@@ -159,13 +175,21 @@ pub struct Page {
     ///
     /// If the array is only 1 it will be written as a single object
     pub contents_id: Vec<ObjectId>,
+    /// The parent `/Pages` node.
     pub parent_id: ObjectId,
+    /// Resource dictionary. When `None`, resources are inherited from the parent.
     pub resources_id: Option<ObjectId>,
+    /// `/MediaBox`: the page's full size.
     pub media_box: Vec<Object>,
+    /// `/CropBox`: the visible region.
     pub crop_box: Option<Vec<Object>>,
+    /// `/ArtBox`: the meaningful content region.
     pub art_box: Option<Vec<Object>>,
+    /// `/BleedBox`: the clipping region for production output.
     pub bleed_box: Option<Vec<Object>>,
+    /// `/TrimBox`: the finished page size after trimming.
     pub trim_box: Option<Vec<Object>>,
+    /// `/Rotate`: clockwise rotation in multiples of 90 degrees.
     pub rotation: Option<Object>,
 }
 impl PdfDirectoryType for Page {
@@ -213,10 +237,12 @@ impl PdfDirectoryType for Page {
         dictionary
     }
 }
+/// An optional content group (layer) dictionary.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct OptionalContentGroup {
     //    pub intent: Option<Vec<String>>,
     // TODO Intent and Usage
+    /// Name shown in the viewer's layer panel.
     pub name: String,
 }
 impl PdfDirectoryType for OptionalContentGroup {
@@ -231,9 +257,12 @@ impl PdfDirectoryType for OptionalContentGroup {
         dict
     }
 }
+/// The catalog's `/OCProperties` dictionary, which lists every layer in the document.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct OptionalContentProperties {
+    /// `/OCGs`: every optional content group.
     pub ocgs: Vec<ObjectId>,
+    /// `/D`: the default configuration.
     pub d: OptionalContentConfiguration,
 }
 impl PdfDirectoryType for OptionalContentProperties {
@@ -250,12 +279,20 @@ impl PdfDirectoryType for OptionalContentProperties {
         dict
     }
 }
+/// An optional content configuration: which layers are initially visible.
+///
+/// Its fields are not written yet. It is always written as an empty dictionary, so viewers use
+/// their defaults (all layers on).
 #[derive(Debug, Clone, PartialEq, Default)]
 
 pub struct OptionalContentConfiguration {
+    /// Groups this configuration covers.
     pub ocgs: Vec<ObjectId>,
+    /// `/BaseState`: the initial state of groups not listed in `on` or `off`.
     pub base_state: Dictionary,
+    /// `/ON`: groups that start visible.
     pub on: Vec<ObjectId>,
+    /// `/OFF`: groups that start hidden.
     pub off: Vec<ObjectId>,
 }
 

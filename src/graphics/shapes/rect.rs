@@ -14,12 +14,19 @@ use crate::{
     units::{Pt, UnitType},
     utils::copy_into,
 };
+/// A rectangle drawn with the `re` operator and then filled, stroked, or used as a clip.
+///
+/// Fill and stroke colors come from the current graphics state, for example from a
+/// [`GraphicsGroup`](crate::graphics::GraphicsGroup)'s styles.
 #[derive(Debug, Default, PartialEq, Clone)]
 pub struct PaintedRect<U = Pt> {
     /// Lower left corner of the rectangle
     pub position: PdfPosition<U>,
+    /// Width and height of the rectangle.
     pub size: Size<U>,
+    /// Winding rule used when filling or clipping.
     pub winding_order: WindingOrder,
+    /// Whether the rectangle is filled, stroked, both, or used as a clip.
     pub paint_mode: PaintMode,
 }
 
@@ -37,6 +44,7 @@ where
 }
 
 impl PaintedRect {
+    /// Creates a filled rectangle whose lower-left corner is at `(x, y)`.
     pub fn new(x: Pt, y: Pt, width: Pt, height: Pt) -> Self {
         let position = PdfPosition { x, y };
         let size = Size { width, height };
@@ -46,10 +54,12 @@ impl PaintedRect {
             ..Default::default()
         }
     }
+    /// Sets the paint mode.
     pub fn with_mode(mut self, mode: PaintMode) -> Self {
         self.paint_mode = mode;
         self
     }
+    /// Sets the winding rule.
     pub fn with_winding_order(mut self, order: WindingOrder) -> Self {
         self.winding_order = order;
         self
@@ -71,6 +81,7 @@ impl PaintedRect {
             ..Default::default()
         }
     }
+    /// Creates a filled square of side `size` centered on `center_point`.
     pub fn new_square(size: Pt, center_point: PdfPosition) -> Self {
         let PdfPosition { x, y } = center_point;
         let position = PdfPosition {
@@ -108,18 +119,26 @@ impl PdfObjectType for PaintedRect {
     }
 }
 
+/// Corner rounding for a rectangle. Not used when drawing yet.
 pub struct RectangleStyle {
     /// Curves the corners of the rectangle
     pub top_left_radius: Option<f32>,
+    /// Radius of the top-right corner.
     pub top_right_radius: Option<f32>,
+    /// Radius of the bottom-left corner.
     pub bottom_left_radius: Option<f32>,
+    /// Radius of the bottom-right corner.
     pub bottom_right_radius: Option<f32>,
 }
 
+/// A style that may set a fill and/or outline color.
 pub trait RectangleStyleType {
+    /// Returns `true` if a fill color is set.
     fn has_fill_color(&self) -> bool;
+    /// Returns `true` if an outline color is set.
     fn has_outline_color(&self) -> bool;
 
+    /// Picks the paint mode from the colors that are set, or `None` if neither is.
     fn paint_mode(&self) -> Option<PaintMode> {
         if self.has_fill_color() && self.has_outline_color() {
             Some(PaintMode::FillStroke)
@@ -133,9 +152,17 @@ pub trait RectangleStyleType {
     }
 }
 /// A rectangle that does not have any fill just an outline
+///
+/// Also used for page boundary boxes such as the media box.
 #[derive(Debug, Default, PartialEq, Clone, Copy)]
 pub struct OutlineRect<U = Pt> {
+    /// Corner the rectangle is anchored at.
+    ///
+    /// [`lower_left`](Self::lower_left), [`upper_right`](Self::upper_right), and page boxes
+    /// treat this as the lower-left corner. When the outline is drawn, it is treated as the
+    /// upper-left corner and the outline extends downward from it.
     pub position: PdfPosition<U>,
+    /// Width and height of the rectangle.
     pub size: Size<U>,
 }
 impl PdfObjectType for OutlineRect {
@@ -149,16 +176,18 @@ impl PdfObjectType for OutlineRect {
     }
 }
 impl OutlineRect {
+    /// Creates a rectangle anchored at `position` as its lower-left corner.
     pub fn new_from_bottom_left(position: impl Into<PdfPosition>, size: impl Into<Size>) -> Self {
         let size = size.into();
 
         let position = position.into();
         Self { position, size }
     }
+    /// Returns a copy of the rectangle, for use as a page media box.
     pub fn media_box(&self) -> OutlineRect {
         *self
     }
-    /// Creates a rectangle where the squares center is the center_point
+    /// Creates a rectangle where the squares center is the `center_point`
     pub fn new_square(size: Pt, center_point: PdfPosition) -> Self {
         let PdfPosition { x, y } = center_point;
         let position = PdfPosition {
@@ -199,6 +228,7 @@ impl From<OutlineRect> for Polygon {
 }
 
 impl<U> OutlineRect<U> {
+    /// Returns [`position`](Self::position).
     pub fn lower_left(&self) -> PdfPosition<U>
     where
         U: Copy,
@@ -206,6 +236,7 @@ impl<U> OutlineRect<U> {
         self.position
     }
 
+    /// Returns `position + size`.
     pub fn upper_right(&self) -> PdfPosition<U>
     where
         U: Copy + std::ops::Add<Output = U>,
@@ -217,6 +248,7 @@ impl<U> OutlineRect<U> {
             y: y + height,
         }
     }
+    /// Creates a rectangle of the given size anchored at the origin.
     pub fn from_wh(width: U, height: U) -> Self
     where
         U: Default,
@@ -237,6 +269,7 @@ impl<U> OutlineRect<U> {
 }
 
 impl OutlineRect {
+    /// Returns `[x, y, width, height]`, each rounded to the nearest integer.
     pub fn to_array(&self) -> Vec<Object> {
         let PdfPosition { x, y } = self.position;
         let Size { width, height } = self.size;

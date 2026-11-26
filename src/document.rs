@@ -1,3 +1,7 @@
+//! The PDF document, its metadata, and the resources its pages share.
+//!
+//! [`PdfDocument`] is the entry point. Fonts, images, and layers are registered on
+//! [`PdfDocument::resources`], which hands back references that page content uses.
 pub mod conformance;
 mod meta;
 mod resources;
@@ -19,10 +23,22 @@ use tux_pdf_low::{
 };
 use types::{OptionalContentProperties, Page, PagesObject, PdfDirectoryType, Resources};
 pub mod types;
+/// A PDF document being built.
+///
+/// Register fonts and images on [`resources`](Self::resources), add pages with
+/// [`add_page`](Self::add_page), then write the result with [`save_to`](Self::save_to).
+///
+/// ```
+/// use tux_pdf::document::{BuiltinFont, PdfDocument};
+///
+/// let mut doc = PdfDocument::new("Invoice");
+/// doc.metadata.info.author = Some("Accounting".to_string());
+/// let helvetica = doc.font_map().register_builtin_font(BuiltinFont::Helvetica);
+/// ```
 pub struct PdfDocument {
     /// Metadata about the document (author, info, XMP metadata, etc.)
     pub metadata: PdfMetadata,
-    /// Resources shared between pages, such as fonts, XObjects, images, forms, ICC profiles, etc.
+    /// Resources shared between pages, such as fonts, `XObjects`, images, forms, ICC profiles, etc.
     pub resources: PdfResources,
     /// Document-level bookmarks (used for the outline)
     pub bookmarks: PageAnnotMap,
@@ -40,6 +56,7 @@ impl AsRef<PdfFontMap> for PdfDocument {
     }
 }
 impl PdfDocument {
+    /// Creates an empty document. `name` becomes the document title in its metadata.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             metadata: PdfMetadata {
@@ -54,10 +71,13 @@ impl PdfDocument {
             pages: Vec::new(),
         }
     }
+    /// Shortcut for `&mut self.resources.fonts`, used to register fonts.
     pub fn font_map(&mut self) -> &mut PdfFontMap {
         &mut self.resources.fonts
     }
 
+    /// Registers an `XObject` (such as an image) and returns the ID that page content uses to
+    /// reference it.
     pub fn add_xobject<T>(&mut self, xobject: T) -> XObjectId
     where
         T: Into<XObject>,
@@ -73,14 +93,22 @@ impl PdfDocument {
         self.resources.emoji_render_mode = mode;
     }
     /// Saves the PDF document to a writer
+    ///
+    /// # Errors
+    /// Returns an error if page content references a resource that was not registered on this
+    /// document, if emoji rasterization fails, or if writing to `writer` fails.
     pub fn save_to<W: Write>(self, writer: &mut W) -> TuxPdfResult<()> {
         let document = self.write_into_pdf_document_writer()?;
         document.save(writer)?;
         Ok(())
     }
-    /// Saves the PDF document to a [PdfDocumentWriter]
+    /// Saves the PDF document to a [`PdfDocumentWriter`]
     ///
     /// This is useful if you want to manipulate the document further before saving it to a file
+    ///
+    /// # Errors
+    /// Returns an error if page content references a resource (such as a layer) that was not
+    /// registered on this document, or if emoji rasterization or stream encoding fails.
     pub fn write_into_pdf_document_writer(mut self) -> TuxPdfResult<PdfDocumentWriter> {
         // Note to future developers: This function requires a very specific order of operations.
         // When writing pages they require the XObjects and Fonts to still be in the resources map
@@ -188,9 +216,11 @@ impl PdfDocument {
 
         writer.finish()
     }
+    /// Creates an optional content group (layer) named `name` and returns its ID.
     pub fn create_layer(&mut self, name: &str) -> LayerId {
         self.resources.layers.create_layer(name)
     }
+    /// Appends a page to the end of the document.
     pub fn add_page(&mut self, page: PdfPage) {
         self.pages.push(page);
     }
@@ -339,6 +369,7 @@ fn operations_to_content(
         operation.write(resources, writer).unwrap();
     }
 }
+/// Document-level page annotations (bookmarks). Not implemented yet, so it is always empty.
 #[derive(Debug, PartialEq, Default, Clone)]
 pub struct PageAnnotMap {
     //pub map: BTreeMap<PageAnnotId, PageAnnotation>,

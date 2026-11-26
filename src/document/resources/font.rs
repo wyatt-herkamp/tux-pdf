@@ -37,9 +37,11 @@ pub enum EmojiRenderMode {
     /// Embed the font as-is. Rendering depends on PDF viewer support for color font tables.
     #[default]
     EmbedFont,
-    /// Rasterize each emoji glyph to an image XObject.
-    /// `pixels_per_em` controls rasterization quality (default: 128).
-    RasterizeToImage { pixels_per_em: u16 },
+    /// Rasterize each emoji glyph to an image `XObject`.
+    RasterizeToImage {
+        /// Rasterization resolution. [`EmojiRenderMode::rasterize`] uses 128.
+        pixels_per_em: u16,
+    },
 }
 impl EmojiRenderMode {
     /// Creates a `RasterizeToImage` mode with the default quality (128 pixels per em).
@@ -52,26 +54,30 @@ impl EmojiRenderMode {
     }
 }
 
-/// Cache of rasterized emoji glyphs mapped to their XObject IDs.
+/// Cache of rasterized emoji glyphs mapped to their `XObject` IDs.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct EmojiGlyphCache {
-    /// Maps (font_name, glyph_id) to the XObjectId of the rasterized image.
+    /// Maps `(font_name, glyph_id)` to the `XObjectId` of the rasterized image.
     pub(crate) cache: ahash::HashMap<(String, u16), XObjectId>,
 }
 impl EmojiGlyphCache {
+    /// Returns the image for a glyph, if it has been rasterized.
     pub fn get(&self, font_name: &str, glyph_id: u16) -> Option<&XObjectId> {
         self.cache.get(&(font_name.to_owned(), glyph_id))
     }
 
+    /// Records the image rasterized for a glyph.
     pub fn insert(&mut self, font_name: String, glyph_id: u16, xobject_id: XObjectId) {
         self.cache.insert((font_name, glyph_id), xobject_id);
     }
 
+    /// Returns `true` if no glyphs have been rasterized.
     pub fn is_empty(&self) -> bool {
         self.cache.is_empty()
     }
 }
 
+/// A glyph's size in font units. Divide by the font's units-per-em to scale it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct GlyphMetrics {
     /// The width of the glyph, typically the horizontal advance.
@@ -80,11 +86,13 @@ pub struct GlyphMetrics {
     pub height: u32,
 }
 impl GlyphMetrics {
+    /// Returns the glyph width in points at `font_size`.
     pub fn width_pt(&self, units_per_em: u16, font_size: Pt) -> Pt {
         let scale_factor = font_size.0 / units_per_em as f32;
         let width_in_points = self.width as f32 * scale_factor;
         Pt(width_in_points)
     }
+    /// Returns the glyph height in points at `font_size`.
     pub fn height_pt(&self, units_per_em: u16, font_size: Pt) -> Pt {
         let scale_factor = font_size.0 / units_per_em as f32;
         let height_in_points = self.height as f32 * scale_factor;
@@ -135,6 +143,9 @@ impl From<String> for FontId {
         Self(s)
     }
 }
+/// The fonts registered on a document, both embedded (external) and built-in.
+///
+/// Registering a font returns a [`FontRef`] that text styles use to select it.
 #[derive(Debug, Default, PartialEq, Clone)]
 pub struct PdfFontMap {
     pub(crate) map: BTreeMap<FontId, ParsedFont>,
@@ -148,6 +159,7 @@ impl ObjectMapType for PdfFontMap {
     }
 }
 impl PdfFontMap {
+    /// Creates an empty font map.
     pub fn new() -> Self {
         Self {
             map: BTreeMap::new(),
@@ -160,9 +172,17 @@ impl PdfFontMap {
         self.registered_builtin_fonts.insert(font);
         FontRef::Builtin(font)
     }
+    /// Returns `true` if `font` has been registered.
     pub fn is_built_in_registered(&self, font: &BuiltinFont) -> bool {
         self.registered_builtin_fonts.contains(font)
     }
+    /// Registers a font to embed in the document.
+    ///
+    /// The font's own name is used as its ID when it has one, with a random suffix added if
+    /// that name is taken. Otherwise a random ID is generated.
+    ///
+    /// # Errors
+    /// Currently always returns `Ok`.
     pub fn register_external_font(
         &mut self,
         font: impl Into<ExternalFont>,
@@ -186,6 +206,11 @@ impl PdfFontMap {
         Ok(FontRef::External(font_id))
     }
 
+    /// Registers a font to embed in the document under `name`. A random suffix is added if
+    /// `name` is taken.
+    ///
+    /// # Errors
+    /// Currently always returns `Ok`.
     pub fn register_external_font_with_name(
         &mut self,
         name: impl Into<String>,
@@ -206,6 +231,7 @@ impl PdfFontMap {
         Ok(FontRef::External(font_id))
     }
 
+    /// Returns the embedded font with this ID, if any.
     pub fn get_external_font(&self, font_id: &FontId) -> Option<&ParsedFont> {
         self.map.get(font_id)
     }
@@ -226,6 +252,7 @@ impl PdfFontMap {
         }
         dict
     }
+    /// Resolves a [`FontRef`] to its font. Returns `None` if it is not registered.
     pub fn internal_font_type(&self, font_ref: &FontRef) -> Option<InternalFontTypes<'_>> {
         match font_ref {
             FontRef::External(id) => self.map.get(id).map(InternalFontTypes::External),
@@ -264,9 +291,12 @@ pub trait FontType {
     /// Encode the text.
     fn encode_text(&self, text: &str) -> Vec<u8>;
 }
+/// A resolved, registered font.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum InternalFontTypes<'font> {
+    /// An embedded font.
     External(&'font ParsedFont),
+    /// One of the 14 standard PDF fonts.
     Builtin(BuiltinFont),
 }
 impl FontType for InternalFontTypes<'_> {
@@ -294,6 +324,7 @@ impl FontType for InternalFontTypes<'_> {
         self.calculate_size_of_text(text, params).height
     }
 }
+/// An embedded font registered on a [`PdfFontMap`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParsedFont {
     pub(crate) font: ExternalFont,
@@ -510,17 +541,22 @@ impl ParsedFont {
 
         font_primary.into_dictionary()
     }
+    /// Returns the glyph ID for `c`, or `None` if the font has no glyph for it.
     pub fn get_glyph_id(&self, c: char) -> Option<u16> {
         self.font.glyph_id(c)
     }
 }
+/// A handle to a font registered on a [`PdfFontMap`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum FontRef {
+    /// An embedded font.
     External(FontId),
+    /// One of the 14 standard PDF fonts.
     Builtin(BuiltinFont),
 }
 
 impl FontRef {
+    /// Returns the name the font is registered under in the resource dictionary.
     pub fn id(&self) -> &str {
         match self {
             FontRef::External(id) => &id.0,
@@ -537,7 +573,7 @@ impl From<FontRef> for Object {
     }
 }
 
-/// Encodes a Unicode codepoint as a UTF-16BE hex string for use in PDF ToUnicode CMaps.
+/// Encodes a Unicode codepoint as a UTF-16BE hex string for use in PDF `ToUnicode` `CMaps`.
 ///
 /// BMP characters (U+0000..U+FFFF) are encoded as 4 hex digits.
 /// Supplementary plane characters (U+10000+) are encoded as a UTF-16 surrogate pair (8 hex digits).

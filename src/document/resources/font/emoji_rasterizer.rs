@@ -7,7 +7,7 @@ use super::ExternalLoadedFont;
 /// Rasterize multiple emoji glyphs from a font, returning results in the same order as input.
 ///
 /// This is much faster than calling `rasterize_glyph` in a loop because it caches
-/// parsed SVG trees — NotoColorEmoji shares one SVG document across many glyph IDs.
+/// parsed SVG trees — `NotoColorEmoji` shares one SVG document across many glyph IDs.
 pub(crate) fn rasterize_glyphs(
     font: &dyn ExternalLoadedFont,
     glyph_ids: &[u16],

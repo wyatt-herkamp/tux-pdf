@@ -40,7 +40,9 @@ pub(crate) struct TextCursor {
 /// A text item is a string with a list of modifiers
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TextItem {
+    /// The text to draw.
     pub text: String,
+    /// Style overrides applied to this item only.
     pub modifiers: Vec<TextModifier>,
 }
 impl From<String> for TextItem {
@@ -53,29 +55,35 @@ impl From<String> for TextItem {
 }
 
 impl TextItem {
+    /// Creates an item with no modifiers.
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
             modifiers: Vec::new(),
         }
     }
+    /// Adds a [`TextModifier::FontSize`].
     pub fn with_font_size(mut self, size: Pt) -> Self {
         self.modifiers.push(TextModifier::FontSize(size));
         self
     }
+    /// Adds a [`TextModifier::Font`].
     pub fn with_font(mut self, font: FontRef) -> Self {
         self.modifiers.push(TextModifier::Font(font));
         self
     }
 
+    /// Adds a [`TextModifier::TextRise`].
     pub fn with_text_rise(mut self, rise: Pt) -> Self {
         self.modifiers.push(TextModifier::TextRise(rise));
         self
     }
+    /// Adds a [`TextModifier::CharacterSpacing`].
     pub fn with_character_spacing(mut self, spacing: Pt) -> Self {
         self.modifiers.push(TextModifier::CharacterSpacing(spacing));
         self
     }
+    /// Adds a [`TextModifier::WordSpacing`].
     pub fn with_word_spacing(mut self, spacing: Pt) -> Self {
         self.modifiers.push(TextModifier::WordSpacing(spacing));
         self
@@ -302,7 +310,9 @@ enum LineMaxWidth {
 /// Shared modifiers are applied to all items in the line
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TextLine {
+    /// The items drawn left to right.
     pub items: Vec<TextItem>,
+    /// Style overrides applied to every item in the line.
     pub modifiers: Vec<TextModifier>,
 }
 impl TextLine {
@@ -391,6 +401,9 @@ impl TextLine {
         }
     }
 }
+/// The lines of a [`TextBlock`](crate::graphics::TextBlock), from top to bottom.
+///
+/// Converting from a string creates one line per `\n`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TextBlockContent(pub Vec<TextLine>);
 impl TextBlockContent {
@@ -417,6 +430,11 @@ impl TextBlockContent {
         }
         Ok(())
     }
+    /// Wraps lines that are wider than `max_width` onto new lines, measured with `style`.
+    ///
+    /// # Errors
+    /// Returns an error if a font used by `style` or a [`TextModifier`] is not registered
+    /// on `document`.
     pub fn apply_max_width(
         &mut self,
         max_width: Pt,

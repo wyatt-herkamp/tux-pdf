@@ -16,14 +16,20 @@ use super::GlyphMetrics;
 ///
 /// This is used so we can support multiple font loading libraries.
 pub trait ExternalLoadedFont {
+    /// Font design units per em. Glyph metrics are expressed in these units.
     fn units_per_em(&self) -> u16;
 
+    /// Distance from the baseline to the top of the tallest glyphs, in font units.
     fn ascender(&self) -> i16;
 
+    /// Distance from the baseline to the bottom of the lowest glyphs, in font units.
+    /// Usually negative.
     fn descender(&self) -> i16;
 
+    /// Italic angle in degrees counter-clockwise from vertical. 0 for upright fonts.
     fn italic_angle(&self) -> i64;
 
+    /// Returns the glyph ID for `c`, or `None` if the font has no glyph for it.
     fn glyph_id(&self, c: char) -> Option<u16>;
     /// Returns a map of glyph IDs to characters.
     ///
@@ -31,12 +37,16 @@ pub trait ExternalLoadedFont {
     /// I don't think it's necessary to have a ddos resistent hash map here
     fn glyph_ids(&self) -> HashMap<u16, char>;
 
+    /// Number of glyphs in the font.
     fn glyph_count(&self) -> u16;
 
+    /// Returns the glyph's advance width and height in font units.
     fn glyph_metrics(&self, glyph_id: u16) -> Option<GlyphMetrics>;
 
+    /// The raw font file, embedded in the PDF as-is.
     fn font_bytes(&self) -> &[u8];
 
+    /// The font's name from its name table, if it has one.
     fn font_name(&self) -> Option<String>;
 
     /// Returns true if the font contains color glyph data (SVG, COLR, CBDT, or sbix tables).
@@ -49,7 +59,7 @@ pub trait ExternalLoadedFont {
     fn glyph_raster_data(&self, glyph_id: u16, pixels_per_em: u16) -> Option<&[u8]>;
 }
 pub(crate) trait SkrifaFont {
-    /// Must be data that [FontRef::from_index] accepted with [Self::font_index] at construction.
+    /// Must be data that [`FontRef::from_index`] accepted with [`Self::font_index`] at construction.
     fn font_data(&self) -> &[u8];
 
     fn font_index(&self) -> u32;
@@ -179,9 +189,12 @@ fn is_empty_glyf_glyph(font: &FontRef<'_>, glyph_id: GlyphId) -> bool {
 fn unscaled_metrics(font: &FontRef<'_>) -> Metrics {
     font.metrics(Size::unscaled(), LocationRef::default())
 }
+/// A font file loaded for embedding, from either owned or `'static` data.
 #[derive(Debug, Clone, PartialEq, From)]
 pub enum ExternalFont {
+    /// A font that owns its data.
     Owned(super::owned_font::OwnedPdfTtfFont),
+    /// A font backed by `'static` data.
     Static(super::static_font::StaticTtfFace),
 }
 impl ExternalLoadedFont for ExternalFont {

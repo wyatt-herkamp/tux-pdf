@@ -21,12 +21,23 @@ use crate::{
     units::Pt,
 };
 
+/// A transformation written with the `cm` operator.
+///
+/// Every variant becomes the six numbers `[a b c d e f]` of the PDF matrix. A
+/// `Vec<CurTransMat>` multiplies its entries together and writes a single `cm`; the
+/// transforms are applied in order, so `vec![Scale(..), Position(..)]` scales first and then
+/// moves.
 #[derive(Debug, Copy, Clone, PartialEq, PartialOrd, Default)]
 pub enum CurTransMat {
+    /// Translates by `x` and `y`.
     Position(PdfPosition<Pt>),
+    /// Rotates counter-clockwise by the given number of degrees around the origin.
     Rotate(f32),
+    /// Scales horizontally and vertically.
     Scale(Pt, Pt),
+    /// The six matrix values `[a, b, c, d, e, f]` as written to the PDF.
     Raw([f32; 6]),
+    /// Leaves coordinates unchanged.
     #[default]
     Identity,
 }
@@ -125,6 +136,10 @@ impl PdfObjectType for Vec<CurTransMat> {
     }
 }
 
+/// A [`CurTransMat`] expanded into a full matrix so transforms can be multiplied.
+///
+/// Uses the row-vector convention: `a b` and `c d` fill the top-left 2x2 block and the
+/// translation `e f` sits in the bottom row.
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub struct CtmMatrix(pub [[f32; 4]; 4]);
 impl Mul for CtmMatrix {

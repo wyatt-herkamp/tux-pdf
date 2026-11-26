@@ -87,9 +87,11 @@ macro_rules! into_lo_object {
 macro_rules! self_math {
     ($type:ident) => {
         impl $type {
+            /// Returns the smaller of the two values.
             pub fn min(self, other: Self) -> Self {
                 Self(self.0.min(other.0))
             }
+            /// Returns the larger of the two values.
             pub fn max(self, other: Self) -> Self {
                 Self(self.0.max(other.0))
             }
@@ -244,16 +246,25 @@ serde_transparent!(Px(i64));
 into_lo_object!(Px);
 basic_trait_impl!(Px(i64));
 impl Px {
+    /// Converts to points at the given dots per inch.
     pub fn into_pt_with_dpi(self, dpi: f32) -> Pt {
         Pt((self.0 as f32) / dpi * 72.0)
     }
+    /// Converts to millimeters at the given dots per inch.
     pub fn into_mm_with_dpi(self, dpi: f32) -> Mm {
         Mm((self.0 as f32) / dpi * 25.4)
     }
 }
+/// Shorthand for building unit values, such as `12.0.pt()` or `10.mm()`.
+///
+/// On plain numbers, each method wraps the value as-is in the requested unit without
+/// conversion. On [`Pt`] and [`Mm`], the methods convert between units.
 pub trait UnitType {
+    /// Returns the value in millimeters.
     fn mm(&self) -> Mm;
+    /// Returns the value in points.
     fn pt(&self) -> Pt;
+    /// Returns the value in pixels.
     fn px(&self) -> Px;
 }
 impl UnitType for Pt {
@@ -315,6 +326,7 @@ macro_rules! unit_type_core_types {
 // Following implementations just use as conversion and assumes what is passed doesn't need scaling
 // If it needs scaling convert it to the appropriate type first
 unit_type_core_types!(i64, i32, i16, i8, u64, u32, u16, u8);
+/// A percentage, where `100.0` means 100%.
 #[derive(Debug, Default, Copy, Clone, PartialEq, PartialOrd)]
 pub struct Percentage(pub f32);
 

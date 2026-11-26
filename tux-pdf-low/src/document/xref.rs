@@ -1,3 +1,8 @@
+//! Cross-reference data (PDF 1.7 §7.5.4 and §7.5.8).
+//!
+//! The cross-reference section maps each object number to its byte offset, so a reader can
+//! find objects without parsing the whole file. It can be written as a classic `xref` table
+//! or as a cross-reference stream.
 use std::{collections::BTreeMap, io::Write};
 
 use crate::{
@@ -9,6 +14,7 @@ use crate::{
     utils::write::write_object_type,
 };
 
+/// The cross-reference entries for every indirect object in a document.
 #[derive(Debug, Clone)]
 pub struct Xref {
     /// Type of Cross-Reference used in the last incremental version.
@@ -23,6 +29,13 @@ pub struct Xref {
     pub size: u32,
 }
 impl Xref {
+    /// Writes these entries as a cross-reference stream object.
+    ///
+    /// The stream gets object number `max_id + 1`. It also acts as the trailer, so `trailer`
+    /// is merged into its dictionary. `xref_start` is the byte offset where the stream begins.
+    ///
+    /// # Errors
+    /// Returns an error if writing to `writer` fails.
     pub fn write_as_stream<W>(
         mut self,
         trailer: PdfTrailer,
@@ -73,6 +86,7 @@ impl Xref {
     }
 }
 impl Xref {
+    /// Creates an empty cross-reference with the given size (highest object number + 1).
     pub fn new(size: u32, xref_type: XrefType) -> Xref {
         Xref {
             cross_reference_type: xref_type,
@@ -81,10 +95,12 @@ impl Xref {
         }
     }
 
+    /// Returns the entry for an object number.
     pub fn get(&self, id: u32) -> Option<&XrefEntry> {
         self.entries.get(&id)
     }
 
+    /// Sets the entry for an object number, replacing any existing one.
     pub fn insert(&mut self, id: u32, entry: XrefEntry) {
         self.entries.insert(id, entry);
     }
@@ -97,10 +113,12 @@ impl Xref {
         }
     }
 
+    /// Removes all entries. `size` is left unchanged.
     pub fn clear(&mut self) {
         self.entries.clear()
     }
 
+    /// The highest object number with an entry, or 0 if there are none.
     pub fn max_id(&self) -> u32 {
         match self.entries.keys().max() {
             Some(&id) => id,
@@ -108,28 +126,53 @@ impl Xref {
         }
     }
 }
+/// How the cross-reference section is written.
 #[derive(Debug, Clone, Copy)]
 pub enum XrefType {
+    /// A cross-reference stream object (PDF 1.5+), which also holds the trailer.
     CrossReferenceStream,
+    /// A classic plain-text `xref` table followed by a `trailer` dictionary.
     CrossReferenceTable,
 }
+/// One entry in a cross-reference section.
 #[derive(Debug, Clone)]
 pub enum XrefEntry {
+    /// A free (deleted or unused) object number.
     Free, // TODO add generation number
+    /// A free entry with generation 65535, which can never be reused. Object 0 is always this.
     UnusableFree,
-    Normal { offset: u32, generation: u16 },
-    Compressed { container: u32, index: u16 },
+    /// An object stored directly in the file body.
+    Normal {
+        /// Byte offset of the object from the start of the file.
+        offset: u32,
+        /// The object's generation number.
+        generation: u16,
+    },
+    /// An object stored inside an object stream (PDF 1.5+).
+    Compressed {
+        /// Object number of the containing object stream.
+        container: u32,
+        /// Index of the object within that stream.
+        index: u16,
+    },
 }
 impl XrefEntry {
+    /// Returns true for [`XrefEntry::Normal`].
     pub fn is_normal(&self) -> bool {
         matches!(*self, XrefEntry::Normal { .. })
     }
 
+    /// Returns true for [`XrefEntry::Compressed`].
     pub fn is_compressed(&self) -> bool {
         matches!(*self, XrefEntry::Compressed { .. })
     }
 
-    /// Write Entry in Cross Reference Table.
+    /// Writes this entry as a 20-byte line of an `xref` table.
+    ///
+    /// Tables cannot represent compressed entries, so those are written as unusable free entries.
+    ///
+    /// # Errors
+    /// Returns an error if writing to `file` fails.
     pub fn write_xref_entry<W>(&self, file: &mut W) -> Result<(), LowTuxPdfError>
     where
         W: std::io::Write,
@@ -155,12 +198,16 @@ impl XrefEntry {
     }
 }
 
+/// A subsection of consecutive object numbers in a cross-reference table.
 #[derive(Debug, Clone)]
 pub struct XrefSection {
+    /// Object number of the first entry.
     pub starting_id: u32,
+    /// Entries for `starting_id`, `starting_id + 1`, and so on.
     pub entries: Vec<XrefEntry>,
 }
 impl XrefSection {
+    /// Creates an empty subsection that starts at `starting_id`.
     pub fn new(starting_id: u32) -> Self {
         XrefSection {
             starting_id,
@@ -168,19 +215,25 @@ impl XrefSection {
         }
     }
 
+    /// Appends an entry for the next object number.
     pub fn add_entry(&mut self, entry: XrefEntry) {
         self.entries.push(entry);
     }
 
+    /// Appends an [`XrefEntry::UnusableFree`] entry.
     pub fn add_unusable_free_entry(&mut self) {
         self.add_entry(XrefEntry::UnusableFree);
     }
 
+    /// Returns true if the subsection has no entries.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
-    /// Write Section in Cross Reference Table.
+    /// Writes the `start count` header line followed by each entry. Writes nothing if empty.
+    ///
+    /// # Errors
+    /// Returns an error if writing to `file` fails.
     pub fn write_xref_section<W>(&self, file: &mut W) -> Result<(), LowTuxPdfError>
     where
         W: std::io::Write,
@@ -196,12 +249,16 @@ impl XrefSection {
         Ok(())
     }
 }
+/// The filter applied to a cross-reference stream's data.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum XRefStreamFilter {
+    /// Hex-encode the binary entries.
     ASCIIHexDecode,
+    /// Store the binary entries unfiltered.
     None,
 }
 impl XRefStreamFilter {
+    /// The `/Filter` name for this filter, or `None` when unfiltered.
     pub fn into_name(&self) -> Option<Name> {
         match self {
             XRefStreamFilter::ASCIIHexDecode => Some(Name(b"ASCIIHexDecode".to_vec())),
@@ -209,6 +266,13 @@ impl XRefStreamFilter {
         }
     }
 }
+/// Encodes `xref` as cross-reference stream data.
+///
+/// Each entry uses field widths `[1, 4, 2]`. Returns the stream bytes and the `/Index` array
+/// (`start count` pairs for each run of consecutive object numbers).
+///
+/// # Errors
+/// Does not currently fail. The `Result` leaves room for filters that can fail.
 pub fn create_xref_stream(
     xref: &Xref,
     filter: XRefStreamFilter,
@@ -287,6 +351,10 @@ pub fn create_xref_stream(
     Ok((xref_stream, xref_index))
 }
 
+/// Writes `xref` as a classic `xref` table, starting with the mandatory free entry for object 0.
+///
+/// # Errors
+/// Returns an error if writing to `file` fails.
 pub fn write_xref_section<W>(file: &mut W, xref: &Xref) -> Result<(), LowTuxPdfError>
 where
     W: std::io::Write,

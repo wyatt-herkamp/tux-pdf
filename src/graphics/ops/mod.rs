@@ -13,10 +13,15 @@ use super::{GraphicStyles, TextBlock, TextOperations, group::GraphicItems, image
 /// Operations that can occur in a PDF page
 #[derive(Debug, Clone, PartialEq)]
 pub enum PdfObject {
+    /// A block of text.
     TextBlock(TextBlock),
+    /// Moves to the start of the next text line (`T*`).
     NewLine,
+    /// A line, shape, or group of graphics.
     Graphics(GraphicItems),
+    /// Graphics state styles that apply to the objects that follow.
     Styles(GraphicStyles),
+    /// An image.
     Image(PdfImage),
 }
 
@@ -59,6 +64,7 @@ impl PdfObjectType for PdfObject {
     }
 }
 
+/// Collects the content-stream operations for a page or `XObject`.
 #[derive(Debug, Clone, Default)]
 pub struct OperationWriter {
     pub(crate) operations: Vec<Operation>,
@@ -69,31 +75,37 @@ impl From<OperationWriter> for Vec<Operation> {
     }
 }
 impl OperationWriter {
+    /// Creates a writer with room for `capacity` operations.
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
             operations: Vec::with_capacity(capacity),
         }
     }
+    /// Appends an operator with its operands.
     pub fn add_operation(&mut self, operation: impl OperationKeyType, operands: Vec<Object>) {
         self.operations.push(operation.to_operation(operands));
     }
+    /// Appends an operator that takes no operands.
     pub fn push_empty_op(&mut self, operation: impl OperationKeyType) {
         self.operations.push(operation.no_operand());
     }
+    /// Consumes the writer and returns the collected operations.
     pub fn operations(self) -> Vec<Operation> {
         self.operations
     }
+    /// Appends `q`, pushing a copy of the graphics state.
     #[inline(always)]
     pub fn save_graphics_state(&mut self) {
         self.push_empty_op(OperationKeys::SaveGraphicsState);
     }
+    /// Appends `Q`, restoring the graphics state saved by the matching `q`.
     #[inline(always)]
     pub fn restore_graphics_state(&mut self) {
         self.push_empty_op(OperationKeys::RestoreGraphicsState);
     }
     /// Begin a new layer
     ///
-    /// Ensure to call [Self::end_section] after this to close the layer
+    /// Ensure to call [`Self::end_section`] after this to close the layer
     pub fn start_layer(&mut self, layer_id: LayerId) {
         self.add_operation(
             OperationKeys::BeginLayer,
@@ -103,7 +115,7 @@ impl OperationWriter {
 
     /// Begin a marked content section
     ///
-    /// Ensure to call [Self::end_section] after this to close the section
+    /// Ensure to call [`Self::end_section`] after this to close the section
     pub fn begin_marked_content(&mut self, section_name: impl Into<String>) {
         let section_name = section_name.into();
         self.add_operation(
@@ -127,12 +139,19 @@ impl OperationWriter {
 /// - Styles to be applied to the objects
 /// - Specific operations to be performed on the objects
 pub trait PdfObjectType {
+    /// Writes the object's content-stream operations to `writer`.
+    ///
+    /// # Errors
+    /// Returns an error if the object references a resource (font, image) that is not
+    /// registered in `resources`, or if its content cannot be encoded.
     fn write(
         self,
         resources: &PdfResources,
         writer: &mut OperationWriter,
     ) -> Result<(), TuxPdfError>;
 
+    /// An estimate of how many operations [`write`](Self::write) will emit, used to
+    /// pre-allocate the writer.
     fn calculate_number_of_pdf_objects(&self) -> usize {
         1
     }

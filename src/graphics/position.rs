@@ -6,11 +6,15 @@ use crate::units::{Mm, Pt};
 
 use super::size::Size;
 
+/// An item that is placed at a [`PdfPosition`] on the page.
 pub trait HasPosition {
+    /// Returns the item's position.
     fn position(&self) -> PdfPosition;
 
+    /// Moves the item to `position`.
     fn set_position(&mut self, position: PdfPosition);
 
+    /// Builder form of [`set_position`](Self::set_position).
     fn with_position(mut self, position: PdfPosition) -> Self
     where
         Self: Sized,
@@ -19,11 +23,12 @@ pub trait HasPosition {
         self
     }
 }
+/// A point on the page, measured from the bottom-left corner.
 #[derive(Debug, Copy, Clone, PartialEq, PartialOrd)]
 pub struct PdfPosition<U = Pt> {
-    /// x position from the bottom left corner in pt
+    /// Horizontal offset from the left edge of the page.
     pub x: U,
-    /// y position from the bottom left corner in pt
+    /// Vertical offset from the bottom edge of the page.
     pub y: U,
 }
 impl<P> PdfPosition<P> {
@@ -72,11 +77,13 @@ mod taffy_point {
     }
 }
 impl<P> PdfPosition<P> {
+    /// Creates a position from x and y offsets from the bottom-left corner.
     pub fn new(x: P, y: P) -> Self {
         Self { x, y }
     }
 }
 impl PdfPosition<Pt> {
+    /// Converts both coordinates to millimeters.
     pub fn into_mm(self) -> PdfPosition<Mm> {
         PdfPosition {
             x: self.x.into(),
@@ -85,6 +92,7 @@ impl PdfPosition<Pt> {
     }
 }
 impl PdfPosition<Mm> {
+    /// Converts both coordinates to points.
     pub fn into_pt(self) -> PdfPosition<Pt> {
         PdfPosition {
             x: self.x.into(),

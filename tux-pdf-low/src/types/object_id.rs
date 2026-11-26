@@ -2,7 +2,9 @@ use super::{Dictionary, Object, PdfObjectType, copy_encode};
 /// A reference to an object or the object itself
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ReferenceOrObject<Obj = Object> {
+    /// An indirect reference (`N G R`).
     Reference(ObjectId),
+    /// The object, written inline.
     Object(Obj),
 }
 impl<Obj> From<ReferenceOrObject<Obj>> for Object
@@ -50,6 +52,9 @@ macro_rules! from_type {
     };
 }
 from_type!(i64, f32, Dictionary);
+/// The identifier of an indirect object: an object number and a generation number.
+///
+/// Encoded as a reference, `N G R`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PartialOrd, Ord, Hash)]
 pub struct ObjectId {
     pub(crate) object_number: u32,
@@ -72,15 +77,18 @@ impl From<u32> for ObjectId {
     }
 }
 impl ObjectId {
+    /// Creates an object ID.
     pub fn new(object_number: u32, generation_number: u16) -> Self {
         Self {
             object_number,
             generation_number,
         }
     }
+    /// The object number.
     pub fn object_number(&self) -> u32 {
         self.object_number
     }
+    /// Increments the generation number. A reused object number gets a higher generation.
     pub fn increment_generation(&mut self) {
         self.generation_number += 1;
     }

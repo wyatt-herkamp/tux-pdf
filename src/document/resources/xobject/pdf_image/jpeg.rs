@@ -1,25 +1,39 @@
 //! Minimal JPEG header parsing so JPEG data can be embedded as-is with `/DCTDecode`.
 
+/// Image properties read from a JPEG frame header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JpegInfo {
+    /// Width in pixels.
     pub width: u16,
+    /// Height in pixels.
     pub height: u16,
+    /// Color components: 1 (gray), 3 (YCbCr/RGB), or 4 (CMYK).
     pub components: u8,
+    /// Bits per component, usually 8.
     pub bits_per_component: u8,
     /// Adobe APP14 marker present. Adobe CMYK JPEGs store inverted values.
     pub adobe: bool,
 }
 
+/// A JPEG header could not be read.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum JpegHeaderError {
+    /// The data does not start with a JPEG start-of-image marker.
     #[error("Data is not a JPEG (missing SOI marker)")]
     NotJpeg,
+    /// The data ended, or the scan data started, before a frame header was found.
     #[error("JPEG ended before a frame header was found")]
     Truncated,
+    /// The frame has a component count other than 1, 3, or 4.
     #[error("Unsupported JPEG component count: {0}")]
     UnsupportedComponents(u8),
 }
 
+/// Reads the size and color layout of a JPEG from its headers, without decoding the image.
+///
+/// # Errors
+/// Returns a [`JpegHeaderError`] if `data` is not a JPEG, has no frame header before the image
+/// data, or uses an unsupported number of color components.
 pub fn read_jpeg_info(data: &[u8]) -> Result<JpegInfo, JpegHeaderError> {
     if data.len() < 4 || data[0] != 0xFF || data[1] != 0xD8 {
         return Err(JpegHeaderError::NotJpeg);

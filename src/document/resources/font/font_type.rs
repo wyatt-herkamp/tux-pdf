@@ -1,6 +1,15 @@
 use ahash::{HashMap, HashMapExt};
 use derive_more::derive::From;
 
+use skrifa::{
+    FontRef, GlyphId, MetadataProvider, Tag,
+    bitmap::{BitmapData, BitmapStrikes},
+    instance::{LocationRef, Size},
+    metrics::Metrics,
+    raw::{TableProvider, tables::loca::LocaGlyph},
+    string::StringId,
+};
+
 use super::GlyphMetrics;
 
 /// A trait for external font types. Being the types of loaders that this library supports.
@@ -36,97 +45,93 @@ pub trait ExternalLoadedFont {
     /// Returns the SVG data for a glyph, if available.
     fn glyph_svg_data(&self, glyph_id: u16) -> Option<&[u8]>;
 
-    /// Returns raster image data for a glyph at the given pixels-per-em, if available.
-    fn glyph_raster_data(
-        &self,
-        glyph_id: u16,
-        pixels_per_em: u16,
-    ) -> Option<ttf_parser::RasterGlyphImage<'_>>;
+    /// Returns PNG data for a bitmap glyph (CBDT/sbix) at the nearest available pixels-per-em.
+    fn glyph_raster_data(&self, glyph_id: u16, pixels_per_em: u16) -> Option<&[u8]>;
 }
-pub(crate) trait TtfParserFont {
-    fn as_face_ref(&self) -> &ttf_parser::Face<'_>;
+pub(crate) trait SkrifaFont {
+    /// Must be data that [FontRef::from_index] accepted with [Self::font_index] at construction.
+    fn font_data(&self) -> &[u8];
+
+    fn font_index(&self) -> u32;
+
+    fn font_ref(&self) -> FontRef<'_> {
+        FontRef::from_index(self.font_data(), self.font_index())
+            .expect("font data is validated when the font is constructed")
+    }
 }
 impl<T> ExternalLoadedFont for T
 where
-    T: TtfParserFont,
+    T: SkrifaFont,
 {
     fn units_per_em(&self) -> u16 {
-        self.as_face_ref().units_per_em()
+        self.font_ref()
+            .head()
+            .map(|head| head.units_per_em())
+            .unwrap_or(1000)
     }
 
     fn ascender(&self) -> i16 {
-        self.as_face_ref().ascender()
+        unscaled_metrics(&self.font_ref()).ascent as i16
     }
 
     fn descender(&self) -> i16 {
-        self.as_face_ref().descender()
+        unscaled_metrics(&self.font_ref()).descent as i16
     }
 
     fn glyph_id(&self, c: char) -> Option<u16> {
-        self.as_face_ref().glyph_index(c).map(|x| x.0)
+        self.font_ref()
+            .charmap()
+            .map(c)
+            .and_then(|gid| u16::try_from(gid.to_u32()).ok())
     }
     fn glyph_ids(&self) -> HashMap<u16, char> {
-        let subtables = self
-            .as_face_ref()
-            .tables()
-            .cmap
-            .map(|cmap| cmap.subtables.into_iter().filter(|v| v.is_unicode()));
-        let Some(subtables) = subtables else {
-            return HashMap::new();
-        };
-        let mut map = HashMap::with_capacity(self.as_face_ref().number_of_glyphs().into());
-        for subtable in subtables {
-            subtable.codepoints(|c| {
-                use std::convert::TryFrom as _;
-
-                if let Ok(ch) = char::try_from(c)
-                    && let Some(idx) = subtable.glyph_index(c).filter(|idx| idx.0 > 0)
-                {
-                    map.entry(idx.0).or_insert(ch);
-                }
-            })
+        let font = self.font_ref();
+        let mut map = HashMap::with_capacity(self.glyph_count().into());
+        for (codepoint, gid) in font.charmap().mappings() {
+            if let (Ok(gid), Some(ch)) = (u16::try_from(gid.to_u32()), char::from_u32(codepoint))
+                && gid > 0
+            {
+                map.entry(gid).or_insert(ch);
+            }
         }
         map
     }
     fn italic_angle(&self) -> i64 {
-        let italic_angle = self.as_face_ref().italic_angle();
+        let italic_angle = unscaled_metrics(&self.font_ref()).italic_angle;
         // TODO: Figure out if this is the correct way
         italic_angle as i64
     }
 
     fn glyph_count(&self) -> u16 {
-        self.as_face_ref().number_of_glyphs()
+        self.font_ref()
+            .maxp()
+            .map(|maxp| maxp.num_glyphs())
+            .unwrap_or(0)
     }
 
     fn glyph_metrics(&self, glyph_id: u16) -> Option<GlyphMetrics> {
-        let glyph_id = ttf_parser::GlyphId(glyph_id);
-        if let Some(width) = self.as_face_ref().glyph_hor_advance(glyph_id) {
-            let width = width as u32;
-            let height = self
-                .as_face_ref()
-                .glyph_bounding_box(glyph_id)
-                .map(|bbox| bbox.y_max - bbox.y_min - self.descender())
-                .unwrap_or(1000) as u32;
-            Some(GlyphMetrics { width, height })
-        } else {
-            None
-        }
+        let font = self.font_ref();
+        let glyph_id = GlyphId::new(glyph_id.into());
+        let metrics = font.glyph_metrics(Size::unscaled(), LocationRef::default());
+        let width = metrics.advance_width(glyph_id)? as u32;
+        let height = metrics
+            .bounds(glyph_id)
+            .filter(|_| !is_empty_glyf_glyph(&font, glyph_id))
+            .map(|bbox| bbox.y_max - bbox.y_min - self.descender() as f32)
+            .unwrap_or(1000.0) as u32;
+        Some(GlyphMetrics { width, height })
     }
     fn font_bytes(&self) -> &[u8] {
-        self.as_face_ref().raw_face().data
+        self.font_data()
     }
     fn font_name(&self) -> Option<String> {
-        let family_name = self
-            .as_face_ref()
-            .names()
-            .get(1)
-            .and_then(|name| name.to_string());
-        let sub_family_name = self
-            .as_face_ref()
-            .names()
-            .get(2)
-            .and_then(|name| name.to_string());
-        match (family_name, sub_family_name) {
+        let font = self.font_ref();
+        let name = |id| {
+            font.localized_strings(id)
+                .english_or_first()
+                .map(|name| name.to_string())
+        };
+        match (name(StringId::FAMILY_NAME), name(StringId::SUBFAMILY_NAME)) {
             (Some(family_name), Some(sub_family_name)) => {
                 Some(format!("{}-{}", family_name, sub_family_name))
             }
@@ -136,123 +141,135 @@ where
     }
 
     fn has_color_glyphs(&self) -> bool {
-        let face = self.as_face_ref();
-        face.tables().svg.is_some()
-            || face.tables().colr.is_some()
-            || face.tables().cbdt.is_some()
-            || face.tables().sbix.is_some()
+        let font = self.font_ref();
+        [b"SVG ", b"COLR", b"CBDT", b"sbix"]
+            .into_iter()
+            .any(|tag| font.table_data(Tag::new(tag)).is_some())
     }
 
     fn glyph_svg_data(&self, glyph_id: u16) -> Option<&[u8]> {
-        self.as_face_ref()
-            .glyph_svg_image(ttf_parser::GlyphId(glyph_id))
-            .map(|img| img.data)
+        self.font_ref()
+            .svg()
+            .ok()?
+            .glyph_data(GlyphId::new(glyph_id.into()))
     }
 
-    fn glyph_raster_data(
-        &self,
-        glyph_id: u16,
-        pixels_per_em: u16,
-    ) -> Option<ttf_parser::RasterGlyphImage<'_>> {
-        self.as_face_ref()
-            .glyph_raster_image(ttf_parser::GlyphId(glyph_id), pixels_per_em)
+    fn glyph_raster_data(&self, glyph_id: u16, pixels_per_em: u16) -> Option<&[u8]> {
+        let glyph = BitmapStrikes::new(&self.font_ref()).glyph_for_size(
+            Size::new(pixels_per_em.into()),
+            GlyphId::new(glyph_id.into()),
+        )?;
+        match glyph.data {
+            BitmapData::Png(data) => Some(data),
+            _ => None,
+        }
     }
+}
+
+/// skrifa reports a glyph with no outline (e.g. a space) as an all-zero bounding box,
+/// which is indistinguishable from a real zero-sized box. Check `loca` directly so
+/// empty glyphs fall back to the default height.
+fn is_empty_glyf_glyph(font: &FontRef<'_>, glyph_id: GlyphId) -> bool {
+    let (Ok(loca), Ok(glyf)) = (font.loca(None), font.glyf()) else {
+        return false;
+    };
+    matches!(loca.get(glyph_id, &glyf), Some(LocaGlyph::Empty))
+}
+
+fn unscaled_metrics(font: &FontRef<'_>) -> Metrics {
+    font.metrics(Size::unscaled(), LocationRef::default())
 }
 #[derive(Debug, Clone, PartialEq, From)]
 pub enum ExternalFont {
-    OwnedTtfParser(super::owned_ttf_parser::OwnedPdfTtfFont),
-    StaticTtfParser(super::static_ttf_parser::StaticTtfFace),
+    Owned(super::owned_font::OwnedPdfTtfFont),
+    Static(super::static_font::StaticTtfFace),
 }
 impl ExternalLoadedFont for ExternalFont {
     fn units_per_em(&self) -> u16 {
         match self {
-            ExternalFont::OwnedTtfParser(face) => face.units_per_em(),
-            ExternalFont::StaticTtfParser(face) => face.units_per_em(),
+            ExternalFont::Owned(face) => face.units_per_em(),
+            ExternalFont::Static(face) => face.units_per_em(),
         }
     }
     fn italic_angle(&self) -> i64 {
         match self {
-            ExternalFont::OwnedTtfParser(face) => face.italic_angle(),
-            ExternalFont::StaticTtfParser(face) => face.italic_angle(),
+            ExternalFont::Owned(face) => face.italic_angle(),
+            ExternalFont::Static(face) => face.italic_angle(),
         }
     }
 
     fn ascender(&self) -> i16 {
         match self {
-            ExternalFont::OwnedTtfParser(face) => face.ascender(),
-            ExternalFont::StaticTtfParser(face) => face.ascender(),
+            ExternalFont::Owned(face) => face.ascender(),
+            ExternalFont::Static(face) => face.ascender(),
         }
     }
     fn glyph_ids(&self) -> HashMap<u16, char> {
         match self {
-            ExternalFont::OwnedTtfParser(face) => face.glyph_ids(),
-            ExternalFont::StaticTtfParser(face) => face.glyph_ids(),
+            ExternalFont::Owned(face) => face.glyph_ids(),
+            ExternalFont::Static(face) => face.glyph_ids(),
         }
     }
 
     fn descender(&self) -> i16 {
         match self {
-            ExternalFont::OwnedTtfParser(face) => face.descender(),
-            ExternalFont::StaticTtfParser(face) => face.descender(),
+            ExternalFont::Owned(face) => face.descender(),
+            ExternalFont::Static(face) => face.descender(),
         }
     }
 
     fn glyph_id(&self, c: char) -> Option<u16> {
         match self {
-            ExternalFont::OwnedTtfParser(face) => face.glyph_id(c),
-            ExternalFont::StaticTtfParser(face) => face.glyph_id(c),
+            ExternalFont::Owned(face) => face.glyph_id(c),
+            ExternalFont::Static(face) => face.glyph_id(c),
         }
     }
 
     fn glyph_count(&self) -> u16 {
         match self {
-            ExternalFont::OwnedTtfParser(face) => face.glyph_count(),
-            ExternalFont::StaticTtfParser(face) => face.glyph_count(),
+            ExternalFont::Owned(face) => face.glyph_count(),
+            ExternalFont::Static(face) => face.glyph_count(),
         }
     }
 
     fn glyph_metrics(&self, glyph_id: u16) -> Option<GlyphMetrics> {
         match self {
-            ExternalFont::OwnedTtfParser(face) => face.glyph_metrics(glyph_id),
-            ExternalFont::StaticTtfParser(face) => face.glyph_metrics(glyph_id),
+            ExternalFont::Owned(face) => face.glyph_metrics(glyph_id),
+            ExternalFont::Static(face) => face.glyph_metrics(glyph_id),
         }
     }
 
     fn font_bytes(&self) -> &[u8] {
         match self {
-            ExternalFont::OwnedTtfParser(face) => face.font_bytes(),
-            ExternalFont::StaticTtfParser(face) => face.font_bytes(),
+            ExternalFont::Owned(face) => face.font_bytes(),
+            ExternalFont::Static(face) => face.font_bytes(),
         }
     }
     fn font_name(&self) -> Option<String> {
         match self {
-            ExternalFont::OwnedTtfParser(face) => face.font_name(),
-            ExternalFont::StaticTtfParser(face) => face.font_name(),
+            ExternalFont::Owned(face) => face.font_name(),
+            ExternalFont::Static(face) => face.font_name(),
         }
     }
 
     fn has_color_glyphs(&self) -> bool {
         match self {
-            ExternalFont::OwnedTtfParser(face) => face.has_color_glyphs(),
-            ExternalFont::StaticTtfParser(face) => face.has_color_glyphs(),
+            ExternalFont::Owned(face) => face.has_color_glyphs(),
+            ExternalFont::Static(face) => face.has_color_glyphs(),
         }
     }
 
     fn glyph_svg_data(&self, glyph_id: u16) -> Option<&[u8]> {
         match self {
-            ExternalFont::OwnedTtfParser(face) => face.glyph_svg_data(glyph_id),
-            ExternalFont::StaticTtfParser(face) => face.glyph_svg_data(glyph_id),
+            ExternalFont::Owned(face) => face.glyph_svg_data(glyph_id),
+            ExternalFont::Static(face) => face.glyph_svg_data(glyph_id),
         }
     }
 
-    fn glyph_raster_data(
-        &self,
-        glyph_id: u16,
-        pixels_per_em: u16,
-    ) -> Option<ttf_parser::RasterGlyphImage<'_>> {
+    fn glyph_raster_data(&self, glyph_id: u16, pixels_per_em: u16) -> Option<&[u8]> {
         match self {
-            ExternalFont::OwnedTtfParser(face) => face.glyph_raster_data(glyph_id, pixels_per_em),
-            ExternalFont::StaticTtfParser(face) => face.glyph_raster_data(glyph_id, pixels_per_em),
+            ExternalFont::Owned(face) => face.glyph_raster_data(glyph_id, pixels_per_em),
+            ExternalFont::Static(face) => face.glyph_raster_data(glyph_id, pixels_per_em),
         }
     }
 }

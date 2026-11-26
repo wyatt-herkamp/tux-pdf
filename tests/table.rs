@@ -3,7 +3,7 @@ use jiff::ZonedDateTime;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use test_utils::{destination_dir, fonts_dir};
 use tux_pdf::{
-    document::{PdfDocument, owned_ttf_parser::OwnedPdfTtfFont},
+    document::{PdfDocument, owned_font::OwnedPdfTtfFont},
     graphics::{
         TextStyle,
         color::{BLACK_RGB, GRAY_RGB, WHITE_RGB},

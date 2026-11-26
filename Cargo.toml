@@ -23,12 +23,11 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
-tux-pdf-low = { path = "tux-pdf-low" }
+tux-pdf-low = { path = "tux-pdf-low", version = "0.1.0" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror.workspace = true
-ttf-parser = "0.25"
 
 rand = { version = "0.10" }
 strum.workspace = true
@@ -44,16 +43,17 @@ derive_more.workspace = true
 ahash = "0.8"
 rustc-hash = "2"
 
-taffy = { version = "0.15", optional = true }
+taffy = { version = "0.16", optional = true }
 
 jiff.workspace = true
+skrifa = { version = "0.50", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 anyhow = "1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 clap = { version = "4", features = ["derive"] }
 csv = "1"
-image = { version = "0.25", features = ["default-formats"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 [features]
 default = ["svg", "export-taffy", "taffy"]
 svg = ["resvg"]

@@ -40,7 +40,7 @@ pub(crate) fn rasterize_glyph(
 
     // Try raster path (CBDT/sbix)
     if let Some(raster) = font.glyph_raster_data(glyph_id, pixels_per_em) {
-        return rasterize_bitmap_glyph(&raster);
+        return rasterize_bitmap_glyph(raster);
     }
 
     Err(TuxPdfError::InvalidObjectId(format!(
@@ -65,7 +65,7 @@ fn rasterize_glyphs_with_svg_cache(
 
             // Try raster path (CBDT/sbix)
             if let Some(raster) = font.glyph_raster_data(glyph_id, pixels_per_em) {
-                return rasterize_bitmap_glyph(&raster);
+                return rasterize_bitmap_glyph(raster);
             }
 
             Err(TuxPdfError::InvalidObjectId(format!(
@@ -267,12 +267,10 @@ fn pixmap_to_pdf_image(pixmap: resvg::tiny_skia::Pixmap) -> Result<PdfXObjectIma
     }
 }
 
-fn rasterize_bitmap_glyph(
-    raster: &ttf_parser::RasterGlyphImage<'_>,
-) -> Result<PdfXObjectImage, TuxPdfError> {
+fn rasterize_bitmap_glyph(raster: &[u8]) -> Result<PdfXObjectImage, TuxPdfError> {
     // CBDT/sbix typically stores PNG data.
     // Use ImageReader with format guessing since specific decoders may not be compiled in.
-    let cursor = std::io::Cursor::new(raster.data);
+    let cursor = std::io::Cursor::new(raster);
     let reader = image::ImageReader::new(cursor)
         .with_guessed_format()
         .map_err(|e| {

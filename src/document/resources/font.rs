@@ -8,8 +8,8 @@ pub(crate) mod emoji_rasterizer;
 mod font_type;
 pub use builtin::*;
 pub use font_type::*;
-pub mod owned_ttf_parser;
-pub mod static_ttf_parser;
+pub mod owned_font;
+pub mod static_font;
 use tracing::debug;
 use tux_pdf_low::{
     dictionary,

@@ -231,7 +231,7 @@ mod tests {
     use taffy::prelude::*;
 
     use crate::{
-        document::owned_ttf_parser::OwnedPdfTtfFont,
+        document::owned_font::OwnedPdfTtfFont,
         graphics::{HasPosition, TextBlock, TextStyle},
         layouts::LayoutItemType,
         page::{PdfPage, page_sizes::A4},

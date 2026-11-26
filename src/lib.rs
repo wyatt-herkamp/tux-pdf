@@ -24,7 +24,7 @@ pub enum TuxPdfError {
     #[error(transparent)]
     IOError(#[from] std::io::Error),
     #[error(transparent)]
-    FontParseError(#[from] ttf_parser::FaceParsingError),
+    FontParseError(#[from] skrifa::raw::ReadError),
     #[error(transparent)]
     ImageCrateError(#[from] image::ImageError),
     #[error("Unsupported image color type: {0:?}")]

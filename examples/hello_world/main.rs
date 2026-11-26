@@ -3,7 +3,7 @@ use std::{fs::File, io::Cursor, path::PathBuf};
 use clap::Parser;
 use image::codecs::png::PngDecoder;
 use tux_pdf::{
-    document::{PdfDocument, PdfXObjectImage, static_ttf_parser::StaticTtfFace},
+    document::{PdfDocument, PdfXObjectImage, static_font::StaticTtfFace},
     graphics::{LayerType, PdfPosition, TextBlock, image::PdfImage, text::TextStyle},
     page::{PdfPage, page_sizes::A4},
     units::UnitType,

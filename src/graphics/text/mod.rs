@@ -254,7 +254,7 @@ operation_keys!(TextOperations => {
 #[cfg(test)]
 mod tests {
     use crate::{
-        document::{PdfDocument, owned_ttf_parser::OwnedPdfTtfFont},
+        document::{PdfDocument, owned_font::OwnedPdfTtfFont},
         graphics::{LayerType, PdfPosition},
         page::{PdfPage, page_sizes::A4},
         tests::{fonts_dir, init_logger},

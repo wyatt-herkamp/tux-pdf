@@ -1,6 +1,6 @@
 use test_utils::{create_test_document, fonts_dir, save_pdf_doc};
 use tux_pdf::{
-    document::owned_ttf_parser::OwnedPdfTtfFont,
+    document::owned_font::OwnedPdfTtfFont,
     graphics::{LayerType, TextBlock, text::TextStyle},
     page::{PdfPage, page_sizes::A4},
     units::UnitType,

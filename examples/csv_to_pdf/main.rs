@@ -3,7 +3,7 @@ use std::{fs::File, path::PathBuf};
 use clap::Parser;
 use tux_pdf::{
     TuxPdfError,
-    document::{PdfDocument, static_ttf_parser::StaticTtfFace},
+    document::{PdfDocument, static_font::StaticTtfFace},
     graphics::{
         TextStyle,
         color::{BLACK_RGB, GRAY_RGB, WHITE_RGB},

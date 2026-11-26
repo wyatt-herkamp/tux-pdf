@@ -3,9 +3,7 @@ use std::{fs::File, io::BufReader};
 use image::codecs::png::PngDecoder;
 use test_utils::{destination_dir, does_end_with_ttf, fonts_dir, images_dir, init_logger};
 use tux_pdf::{
-    document::{
-        ExternalLoadedFont, PdfDocument, PdfXObjectImage, owned_ttf_parser::OwnedPdfTtfFont,
-    },
+    document::{ExternalLoadedFont, PdfDocument, PdfXObjectImage, owned_font::OwnedPdfTtfFont},
     graphics::{
         LayerType, PdfPosition, TextBlock, TextBlockContent, TextItem, TextLine, image::PdfImage,
         text::TextStyle,

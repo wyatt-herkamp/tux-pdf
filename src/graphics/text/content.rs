@@ -224,14 +224,13 @@ impl TextItem {
                 writer.save_graphics_state();
 
                 // PDF text cursor.y is the baseline. The rasterized emoji image covers
-                // the full ascender-to-descender range (viewBox "0 -asc em asc-desc").
-                // Image width = units_per_em, image height = ascender - descender.
-                // Scale: width maps to font_size, height maps to the full asc-desc range.
+                // the glyph's advance horizontally and the full ascender-to-descender
+                // range vertically (viewBox "0 -asc advance asc-desc").
                 let ascender = parsed_font.font.ascender() as f32;
                 let descender = parsed_font.font.descender() as f32;
                 let scale_factor = font_size.0 / units_per_em as f32;
 
-                let emoji_width = font_size; // units_per_em * scale_factor = font_size
+                let emoji_width = glyph_width;
                 let emoji_height = Pt((ascender - descender) * scale_factor);
                 let y_pos = cursor.y + Pt(descender * scale_factor);
 

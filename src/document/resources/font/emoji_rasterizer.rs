@@ -112,9 +112,15 @@ fn parse_svg_tree_for_glyph(
     // negative Y is above baseline (ascender direction), and positive Y is below
     // (descender direction). The SVGs have <svg> root elements but no viewBox,
     // so we must inject one covering the full ascender-to-descender range.
+    // Width uses the advance rather than the em, since emoji are often wider
+    // than the em square (NotoColorEmoji: 1275 vs 1024).
     let ascender = font.ascender() as i32;
     let descender = font.descender() as i32;
-    let em = font.units_per_em() as i32;
+    let em = font
+        .glyph_metrics(glyph_id)
+        .map(|m| m.width as i32)
+        .filter(|&w| w > 0)
+        .unwrap_or(font.units_per_em() as i32);
     let vb_y = -ascender;
     let vb_height = ascender - descender;
     let viewbox = format!("0 {vb_y} {em} {vb_height}");

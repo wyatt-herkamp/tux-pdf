@@ -100,7 +100,7 @@ impl PdfXObjectImage {
     }
 }
 /// One image stream: pixel data plus the properties needed to interpret it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct PdfXObjectImageData {
     /// Width of the image (original width, not scaled width)
     pub size: Size<Px>,
@@ -121,6 +121,22 @@ pub struct PdfXObjectImageData {
     pub clipping_bbox: Option<CurTransMat>,
     /// Adobe CMYK JPEGs store inverted channel values and need a `/Decode [1 0 1 0 1 0 1 0]` array.
     pub invert_cmyk: bool,
+}
+
+impl std::fmt::Debug for PdfXObjectImageData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PdfXObjectImageData")
+            .field("size", &self.size)
+            .field("color_space", &self.color_space)
+            .field("bits_per_component", &self.bits_per_component)
+            .field("interpolate", &self.interpolate)
+            .field("image_data", &self.image_data.len())
+            .field("image_filter", &self.image_filter)
+            .field("smask", &self.smask)
+            .field("clipping_bbox", &self.clipping_bbox)
+            .field("invert_cmyk", &self.invert_cmyk)
+            .finish()
+    }
 }
 impl PdfXObjectImageData {
     /// Internal function to process image data

@@ -9,7 +9,9 @@ use tux_pdf_low::{
     types::{Dictionary, Object, PdfType, Stream},
 };
 
-use super::{GraphicStyles, TextBlock, TextOperations, group::GraphicItems, image::PdfImage};
+use super::{
+    GraphicStyles, TextBlock, TextOperations, form::PdfForm, group::GraphicItems, image::PdfImage,
+};
 /// Operations that can occur in a PDF page
 #[derive(Debug, Clone, PartialEq)]
 pub enum PdfObject {
@@ -23,6 +25,8 @@ pub enum PdfObject {
     Styles(GraphicStyles),
     /// An image.
     Image(PdfImage),
+    /// A form `XObject`.
+    Form(PdfForm),
 }
 
 impl PdfObjectType for PdfObject {
@@ -47,6 +51,9 @@ impl PdfObjectType for PdfObject {
             PdfObject::Image(pdf_image_operation) => {
                 pdf_image_operation.write(resources, writer)?;
             }
+            PdfObject::Form(form) => {
+                form.write(resources, writer)?;
+            }
         }
         Ok(())
     }
@@ -60,6 +67,7 @@ impl PdfObjectType for PdfObject {
             PdfObject::Image(pdf_image_operation) => {
                 pdf_image_operation.calculate_number_of_pdf_objects()
             }
+            PdfObject::Form(form) => form.calculate_number_of_pdf_objects(),
         }
     }
 }

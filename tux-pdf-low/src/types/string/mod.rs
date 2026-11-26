@@ -22,6 +22,7 @@ where
 }
 /// A borrowed PDF name, the unsized counterpart of [`Name`] (like `str` to `String`).
 #[derive(Debug, PartialEq, Eq, Hash)]
+#[repr(transparent)]
 pub struct NameRef([u8]);
 impl NameRef {
     /// Views a byte slice as a name, without the leading `/`.
@@ -288,5 +289,10 @@ mod tests {
         let mut buffer = Vec::new();
         name.encode(&mut buffer).unwrap();
         assert_eq!(buffer, b"/Test");
+    }
+    #[test]
+    pub fn name_ref_views_bytes() {
+        let name = super::NameRef::new("Type");
+        assert!(*name == *"Type");
     }
 }

@@ -200,7 +200,7 @@ impl XrefEntry {
 
 /// A subsection of consecutive object numbers in a cross-reference table.
 #[derive(Debug, Clone)]
-pub struct XrefSection {
+pub(crate) struct XrefSection {
     /// Object number of the first entry.
     pub starting_id: u32,
     /// Entries for `starting_id`, `starting_id + 1`, and so on.
@@ -273,7 +273,7 @@ impl XRefStreamFilter {
 ///
 /// # Errors
 /// Does not currently fail. The `Result` leaves room for filters that can fail.
-pub fn create_xref_stream(
+pub(crate) fn create_xref_stream(
     xref: &Xref,
     filter: XRefStreamFilter,
 ) -> Result<(Vec<u8>, Vec<i64>), LowTuxPdfError> {

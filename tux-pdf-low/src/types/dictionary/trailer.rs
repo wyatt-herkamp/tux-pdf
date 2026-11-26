@@ -48,14 +48,6 @@ impl DictionaryType for StandardTrailer {
         self.clone().write_to_dictionary(dict)
     }
 }
-/// A trailer with the values that are only known once writing finishes, such as `/Size`.
-pub struct FinalizedPdfTrailer {
-    /// The caller-provided entries.
-    pub trailer: PdfTrailer,
-    /// `/Size`: the highest object number + 1.
-    pub size: Option<u32>,
-}
-
 /// The dictionary of a cross-reference stream, which also serves as the trailer (PDF 1.7 §7.5.8.2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct XRefPdfTrailer {

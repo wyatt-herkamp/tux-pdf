@@ -171,13 +171,10 @@ impl PdfXObjectImageData {
     /// Builds the image `XObject` stream.
     ///
     /// # Errors
-    /// Currently always returns `Ok`.
-    ///
-    /// # Panics
-    /// Panics if `image_data` is empty.
+    /// Returns [`TuxPdfError::EmptyImageData`] if `image_data` is empty.
     pub fn into_stream(mut self) -> Result<Stream, TuxPdfError> {
         if self.image_data.is_empty() {
-            todo!("Handle empty image data")
+            return Err(TuxPdfError::EmptyImageData);
         }
         let color_space: Object = self.color_space.into();
         let bbox: Vec<Object> = self.clipping_bbox.unwrap_or(CurTransMat::Identity).into();

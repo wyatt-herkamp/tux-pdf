@@ -284,10 +284,10 @@ impl UnitType for Mm {
         *self
     }
     fn pt(&self) -> Pt {
-        Pt(self.0 / 2.834_646_f32)
+        Pt::from(*self)
     }
     fn px(&self) -> Px {
-        Px((self.0) as i64)
+        Pt::from(*self).px()
     }
 }
 
@@ -331,3 +331,14 @@ unit_type_core_types!(i64, i32, i16, i8, u64, u32, u16, u8);
 pub struct Percentage(pub f32);
 
 basic_trait_impl!(Percentage(f32));
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mm_to_pt() {
+        assert!((Mm(25.4).pt().0 - 72.0).abs() < 0.01);
+        assert!((Pt(72.0).mm().0 - 25.4).abs() < 0.01);
+        assert_eq!(Mm(25.4).pt().0, Pt::from(Mm(25.4)).0);
+    }
+}

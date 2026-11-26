@@ -18,6 +18,8 @@ pub use ops::*;
 pub use styles::*;
 /// Fill and stroke colors, and image color spaces.
 pub mod color;
+/// Placing form `XObject`s on a page.
+pub mod form;
 /// Placing image `XObject`s on a page.
 pub mod image;
 mod position;

@@ -127,5 +127,7 @@ operation_keys!(PathConstructionOperators => {
     /// y - The y coordinate of the lower-left corner of the rectangle
     /// width - The width of the rectangle
     /// height - The height of the rectangle
-    PathRectangle => "re"
+    PathRectangle => "re",
+    /// Close the current subpath with a straight line back to its start
+    PathClose => "h"
 });

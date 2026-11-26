@@ -40,8 +40,6 @@ pub struct PdfDocument {
     pub metadata: PdfMetadata,
     /// Resources shared between pages, such as fonts, `XObjects`, images, forms, ICC profiles, etc.
     pub resources: PdfResources,
-    /// Document-level bookmarks (used for the outline)
-    pub bookmarks: PageAnnotMap,
     /// Page contents
     pages: Vec<PdfPage>,
 }
@@ -67,7 +65,6 @@ impl PdfDocument {
                 ..Default::default()
             },
             resources: PdfResources::default(),
-            bookmarks: PageAnnotMap::default(),
             pages: Vec::new(),
         }
     }
@@ -83,6 +80,12 @@ impl PdfDocument {
         T: Into<XObject>,
     {
         self.resources.xobjects.add_xobject(xobject.into())
+    }
+    /// Registers a spot color and returns the ID that [`SpotColor`] uses to reference it.
+    ///
+    /// [`SpotColor`]: crate::graphics::color::SpotColor
+    pub fn add_spot_color(&mut self, definition: SpotColorDefinition) -> SpotColorId {
+        self.resources.spot_colors.add_spot_color(definition)
     }
     /// Sets how color emoji fonts are rendered in the PDF.
     ///
@@ -137,7 +140,7 @@ impl PdfDocument {
                 OperationWriter::with_capacity(2 + layer.operations.len());
 
             operation_writer.start_layer(layer_id.clone());
-            operations_to_content(&self.resources, layer.operations, &mut operation_writer);
+            operations_to_content(&self.resources, layer.operations, &mut operation_writer)?;
             operation_writer.end_section();
 
             let stream_content = operation_writer.into_stream(Dictionary::default())?;
@@ -167,7 +170,7 @@ impl PdfDocument {
                 let mut operation_writer: OperationWriter =
                     OperationWriter::with_capacity(page.contents.len());
 
-                operations_to_content(&self.resources, page.contents, &mut operation_writer);
+                operations_to_content(&self.resources, page.contents, &mut operation_writer)?;
                 let content_stream = operation_writer.into_stream(Dictionary::default())?;
                 let content_id = writer.insert_object(content_stream.into());
                 content_ids.push(content_id);
@@ -182,10 +185,13 @@ impl PdfDocument {
                     content_ids.push(layer.stream_id);
                     properties.set(layer_id.as_str(), layer.ocg_id);
                 }
+                let color_space = (!self.resources.spot_colors.is_empty())
+                    .then(|| ReferenceOrObject::Reference(writer.color_spaces_id()));
                 let resources = Resources {
                     font: Some(ReferenceOrObject::Reference(writer.font_id())),
                     xobject: Some(ReferenceOrObject::Reference(writer.xobjects_id())),
                     properties: Some(properties),
+                    color_space,
                 };
                 Some(writer.insert_object(resources.into_dictionary().into()))
             };
@@ -203,15 +209,26 @@ impl PdfDocument {
 
             writer.new_page(page.into_dictionary());
         }
+        let forms = self
+            .resources
+            .xobjects
+            .render_forms(&self.resources, &mut writer)?;
         // We can consume the rest of the resources as the only parts of the code that needs them now has been converted into pdf operations
         let PdfResources {
-            fonts, xobjects, ..
+            fonts,
+            xobjects,
+            spot_colors,
+            ..
         } = mem::take(&mut self.resources);
         let fonts = fonts.dictionary(&mut writer);
 
         writer.fonts(fonts);
 
-        let xobjects = xobjects.dictionary(&mut writer)?;
+        if !spot_colors.is_empty() {
+            writer.color_spaces(spot_colors.dictionary());
+        }
+
+        let xobjects = xobjects.dictionary(forms, &mut writer)?;
         writer.xobjects(xobjects);
 
         writer.finish()
@@ -252,6 +269,16 @@ impl PdfDocument {
                 &self.resources.fonts,
                 &mut needed_glyphs,
             );
+        }
+
+        for xobject in self.resources.xobjects.map.values() {
+            if let XObject::Form(form) = xobject {
+                Self::collect_emoji_glyphs_from_objects(
+                    &form.operations,
+                    &self.resources.fonts,
+                    &mut needed_glyphs,
+                );
+            }
         }
 
         // Deduplicate
@@ -364,15 +391,11 @@ fn operations_to_content(
     resources: &PdfResources,
     operations: Vec<PdfObject>,
     writer: &mut OperationWriter,
-) {
+) -> TuxPdfResult<()> {
     for operation in operations {
-        operation.write(resources, writer).unwrap();
+        operation.write(resources, writer)?;
     }
-}
-/// Document-level page annotations (bookmarks). Not implemented yet, so it is always empty.
-#[derive(Debug, PartialEq, Default, Clone)]
-pub struct PageAnnotMap {
-    //pub map: BTreeMap<PageAnnotId, PageAnnotation>,
+    Ok(())
 }
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct WriterLayer {
@@ -383,6 +406,7 @@ pub(crate) struct DocumentWriter {
     layers: HashMap<LayerId, WriterLayer>,
     fonts: Option<ObjectId>,
     xobjects: Option<ObjectId>,
+    color_spaces: Option<ObjectId>,
     pages: Vec<ObjectId>,
 
     pages_id: Option<ObjectId>,
@@ -398,6 +422,7 @@ impl Default for DocumentWriter {
             layers: HashMap::new(),
             fonts: None,
             xobjects: None,
+            color_spaces: None,
             document: PdfDocumentWriter::default(),
             pages: Vec::new(),
             pages_id: None,
@@ -416,6 +441,15 @@ impl DocumentWriter {
     pub fn xobjects(&mut self, xobjects: Dictionary) {
         let xobjects_id = self.xobjects_id();
         self.document.set_object(xobjects_id, xobjects);
+    }
+    pub fn color_spaces(&mut self, color_spaces: Dictionary) {
+        let color_spaces_id = self.color_spaces_id();
+        self.document.set_object(color_spaces_id, color_spaces);
+    }
+    pub fn color_spaces_id(&mut self) -> ObjectId {
+        *self
+            .color_spaces
+            .get_or_insert_with(|| self.document.next_object_id())
     }
     pub fn insert_object(&mut self, object: Object) -> ObjectId {
         self.document.add_object(object)
@@ -474,6 +508,7 @@ impl DocumentWriter {
         let Self {
             fonts,
             xobjects,
+            color_spaces,
             pages,
             pages_id,
             uses_shared_resources,
@@ -488,6 +523,7 @@ impl DocumentWriter {
             let resources = Resources {
                 font: fonts.map(ReferenceOrObject::Reference),
                 xobject: xobjects.map(ReferenceOrObject::Reference),
+                color_space: color_spaces.map(ReferenceOrObject::Reference),
                 ..Default::default()
             };
             if let Some(resources_id) = resources_id {

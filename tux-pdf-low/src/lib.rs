@@ -8,14 +8,13 @@
 //! - [`content`]: content stream operations (`BT`, `Tf`, `re`, ...).
 //! - [`document`]: [`PdfDocumentWriter`](document::PdfDocumentWriter), which collects
 //!   indirect objects and writes the header, body, cross-reference section, and trailer.
-//! - [`utils`]: helpers for writing indirect objects.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![warn(missing_docs)]
 use thiserror::Error;
 pub mod content;
 pub mod document;
 pub mod types;
-pub mod utils;
+pub(crate) mod utils;
 /// Errors returned while building or writing PDF objects.
 #[derive(Debug, Error)]
 pub enum LowTuxPdfError {

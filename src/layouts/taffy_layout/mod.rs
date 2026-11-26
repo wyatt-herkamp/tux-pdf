@@ -206,7 +206,7 @@ impl PdfTaffyLayout {
             let position: PdfPosition = if let Some(position) = self.position {
                 PdfPosition {
                     x: position.x + content_x,
-                    y: position.y - content_y,
+                    y: position.y - content_y - size.height,
                 }
             } else {
                 PdfPosition {

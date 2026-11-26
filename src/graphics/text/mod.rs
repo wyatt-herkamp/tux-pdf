@@ -1,4 +1,5 @@
 mod content;
+mod outline;
 pub(crate) mod state;
 mod style;
 pub use content::*;
@@ -71,9 +72,10 @@ pub struct TextBlock {
     /// If the text block contains multiple lines,
     /// This is just the starting position of the text block
     pub position: PdfPosition,
-    /// If true, the text will be drawn as lines
+    /// If true, the text will be drawn as filled glyph outlines
     ///
-    /// This will result in text that is not selectable and not searchable
+    /// This will result in text that is not selectable and not searchable.
+    /// Requires an embedded font; built-in fonts have no outlines to draw.
     pub draw_as_lines: bool,
 }
 impl LayoutItemType for TextBlock {
@@ -212,13 +214,15 @@ impl TextBlock {
         style: TextStyle,
         mut lines: TextBlockContent,
         position: PdfPosition,
+        as_outlines: bool,
         resources: &PdfResources,
         writer: &mut OperationWriter,
     ) -> Result<(), TuxPdfError> {
         writer.push_empty_op(TextOperations::BeginText);
         writer.add_operation(TextOperations::TextPosition, position.into());
 
-        let writer_state = TextBlockState::new(resources, &style)?;
+        let mut writer_state = TextBlockState::new(resources, &style)?;
+        writer_state.as_outlines = as_outlines;
         if let Some(max_width) = style.max_width {
             lines.apply_max_width_inner(max_width, &writer_state)?;
             debug!(?lines, "Lines after applying max width");
@@ -259,12 +263,7 @@ impl PdfObjectType for TextBlock {
         if content.is_empty() {
             return Ok(());
         }
-        if draw_as_lines {
-            todo!();
-        } else {
-            Self::write_text(style, content, position, resources, writer)?;
-        }
-        Ok(())
+        Self::write_text(style, content, position, draw_as_lines, resources, writer)
     }
 }
 impl From<TextBlock> for PdfObject {

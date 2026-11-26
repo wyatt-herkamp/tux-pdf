@@ -156,11 +156,7 @@ pub trait RectangleStyleType {
 /// Also used for page boundary boxes such as the media box.
 #[derive(Debug, Default, PartialEq, Clone, Copy)]
 pub struct OutlineRect<U = Pt> {
-    /// Corner the rectangle is anchored at.
-    ///
-    /// [`lower_left`](Self::lower_left), [`upper_right`](Self::upper_right), and page boxes
-    /// treat this as the lower-left corner. When the outline is drawn, it is treated as the
-    /// upper-left corner and the outline extends downward from it.
+    /// Lower-left corner of the rectangle.
     pub position: PdfPosition<U>,
     /// Width and height of the rectangle.
     pub size: Size<U>,
@@ -269,22 +265,22 @@ impl<U> OutlineRect<U> {
 }
 
 impl OutlineRect {
-    /// Returns `[x, y, width, height]`, each rounded to the nearest integer.
+    /// Returns `[llx, lly, urx, ury]`, each rounded to the nearest integer.
     pub fn to_array(&self) -> Vec<Object> {
         let PdfPosition { x, y } = self.position;
         let Size { width, height } = self.size;
         vec![
             (x.0.round() as i64).into(),
             (y.0.round() as i64).into(),
-            (width.0.round() as i64).into(),
-            (height.0.round() as i64).into(),
+            ((x + width).0.round() as i64).into(),
+            ((y + height).0.round() as i64).into(),
         ]
     }
 }
 
 impl<U> From<OutlineRect<U>> for Object
 where
-    U: Into<Object>,
+    U: Into<Object> + Add<Output = U> + Copy,
 {
     fn from(rect: OutlineRect<U>) -> Self {
         Object::Array(rect.into())
@@ -293,12 +289,12 @@ where
 
 impl<U, T> From<OutlineRect<U>> for Vec<T>
 where
-    U: Into<T>,
+    U: Into<T> + Add<Output = U> + Copy,
 {
     fn from(value: OutlineRect<U>) -> Self {
         let PdfPosition { x, y } = value.position;
         let Size { width, height } = value.size;
-        vec![x.into(), y.into(), width.into(), height.into()]
+        vec![x.into(), y.into(), (x + width).into(), (y + height).into()]
     }
 }
 
@@ -311,8 +307,8 @@ where
 {
     let PdfPosition { x, y } = position;
     let Size { width, height } = size;
-    let top = y;
-    let bottom = y - height;
+    let top = y + height;
+    let bottom = y;
     let left = x;
     let right = x + width;
 
@@ -334,8 +330,8 @@ where
 {
     let PdfPosition { x, y } = position;
     let Size { width, height } = size;
-    let top = y;
-    let bottom = y - height;
+    let top = y + height;
+    let bottom = y;
     let left = x;
     let right = x + width;
 
@@ -347,4 +343,31 @@ where
     };
     let bl = PdfPosition { x: left, y: bottom };
     vec![tl, tr, br, bl]
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::units::UnitType;
+
+    fn rect() -> OutlineRect {
+        OutlineRect::new_from_bottom_left((10f32.pt(), 20f32.pt()), (30f32.pt(), 40f32.pt()))
+    }
+
+    #[test]
+    fn outline_extends_up_from_position() {
+        let (start, points) = rect().gen_points_and_start();
+        let ys: Vec<f32> = std::iter::once(start)
+            .chain(points)
+            .map(|p| p.y.0)
+            .collect();
+        assert_eq!(ys.iter().cloned().fold(f32::MAX, f32::min), 20.0);
+        assert_eq!(ys.iter().cloned().fold(f32::MIN, f32::max), 60.0);
+    }
+
+    #[test]
+    fn to_array_is_lower_left_upper_right() {
+        let arr = rect().to_array();
+        let expected: Vec<Object> = vec![10i64.into(), 20i64.into(), 40i64.into(), 60i64.into()];
+        assert_eq!(arr, expected);
+    }
 }

@@ -142,6 +142,8 @@ pub struct Resources {
     pub xobject: Option<ReferenceOrObject<Dictionary>>,
     /// `/Properties`, which maps names to optional content groups.
     pub properties: Option<Dictionary>,
+    /// `/ColorSpace`
+    pub color_space: Option<ReferenceOrObject<Dictionary>>,
 }
 impl PdfDirectoryType for Resources {
     fn dictionary_type_key() -> &'static str {
@@ -152,6 +154,7 @@ impl PdfDirectoryType for Resources {
             font,
             xobject,
             properties,
+            color_space,
         } = self;
         let mut dict = Dictionary::new();
         if let Some(font) = font {
@@ -162,6 +165,9 @@ impl PdfDirectoryType for Resources {
         }
         if let Some(properties) = properties {
             dict.set("Properties", properties);
+        }
+        if let Some(color_space) = color_space {
+            dict.set("ColorSpace", color_space);
         }
         dict
     }

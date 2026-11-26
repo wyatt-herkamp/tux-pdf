@@ -19,6 +19,8 @@ pub(crate) struct TextBlockState<'resources> {
     pub(crate) word_spacing: Option<Pt>,
     pub(crate) character_spacing: Option<Pt>,
     pub(crate) text_rise: Option<Pt>,
+    /// Draw glyphs as filled paths instead of text.
+    pub(crate) as_outlines: bool,
 }
 impl<'resources> TextBlockState<'resources> {
     pub fn new(
@@ -37,6 +39,7 @@ impl<'resources> TextBlockState<'resources> {
             word_spacing: styles.word_spacing,
             character_spacing: styles.character_spacing,
             text_rise: styles.text_rise,
+            as_outlines: false,
         })
     }
     pub fn create_updating<'state>(&'state self) -> UpdatingTextBlockState<'state, 'resources> {
@@ -119,6 +122,7 @@ impl<'resources> UpdatingTextBlockState<'_, 'resources> {
             word_spacing: self.word_spacing.or(self.original.word_spacing),
             character_spacing: self.character_spacing.or(self.original.character_spacing),
             text_rise: self.text_rise.or(self.original.text_rise),
+            as_outlines: self.original.as_outlines,
         };
         Ok(Some(result))
     }

@@ -5,12 +5,13 @@ use test_utils::{destination_dir, does_end_with_ttf, fonts_dir, images_dir, init
 use tux_pdf::{
     document::{ExternalLoadedFont, PdfDocument, PdfXObjectImage, owned_font::OwnedPdfTtfFont},
     graphics::{
-        LayerType, PdfPosition, TextBlock, TextBlockContent, TextItem, TextLine, image::PdfImage,
+        LayerType, PdfPosition, TextBlock, TextBlockContent, TextItem, TextLine,
+        image::{ImageRotation, ImageTransform, PdfImage},
         text::TextStyle,
     },
     layouts::LayoutItemType,
     page::{PdfPage, page_sizes::A4},
-    units::UnitType,
+    units::{Px, UnitType},
 };
 mod test_utils;
 /// Shows some simple text with both a built in font and an external font
@@ -157,6 +158,7 @@ pub fn basic_image() -> anyhow::Result<()> {
     let image = PngDecoder::new(code_image_reader)?;
 
     let pdf_image = PdfXObjectImage::load_from_decoder(image)?;
+    let image_size = pdf_image.image.size;
     let code_image_ref = doc.add_xobject(pdf_image);
 
     let mut page = PdfPage::new_from_page_size(A4);
@@ -169,12 +171,25 @@ pub fn basic_image() -> anyhow::Result<()> {
         .with_position(PdfPosition::new(10.0.pt(), 800.0.pt()));
     page.add_to_layer(text)?;
 
-    let image = PdfImage::new(code_image_ref)
+    let image = PdfImage::new(code_image_ref.clone())
         .with_position(PdfPosition::new(10.0.pt(), 750.0.pt()))
         .with_scale(2f32, 2f32)
         .with_dpi(300.0);
 
     page.add_to_layer(image)?;
+
+    let rotated = PdfImage::new(code_image_ref).with_transform(ImageTransform {
+        position: PdfPosition::new(300.0.pt(), 300.0.pt()),
+        rotate: Some(ImageRotation {
+            angle_ccw_degrees: 45.0,
+            rotation_center_x: Px(image_size.width.0 / 2),
+            rotation_center_y: Px(image_size.height.0 / 2),
+        }),
+        scale_x: Some(2.0),
+        scale_y: Some(2.0),
+        dpi: 300.0,
+    });
+    page.add_to_layer(rotated)?;
 
     doc.add_page(page);
 

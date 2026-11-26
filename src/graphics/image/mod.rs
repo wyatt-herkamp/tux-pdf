@@ -18,9 +18,9 @@ use super::{
 pub struct ImageTransform<U = Pt> {
     /// Position of the image's bottom-left corner.
     pub position: PdfPosition<U>,
-    /// Rotate (counter-clockwise) around a point, in degree angles
+    /// Rotate (counter-clockwise) around a point, in degree angles.
     ///
-    /// Not applied when the image is written yet.
+    /// The center is in the image's own pixels, measured from its bottom-left corner.
     pub rotate: Option<ImageRotation>,
     /// Horizontal scale factor. `None` means `1.0`.
     pub scale_x: Option<f32>,
@@ -214,11 +214,24 @@ impl PdfImage {
     /// Get the transforms for the image
     pub fn transforms(&self, size: Size<Px>) -> Vec<CurTransMat> {
         let scaled_size = self.scaled_size(size);
-        let transforms = vec![
-            CurTransMat::Scale(scaled_size.width, scaled_size.height),
-            CurTransMat::Position(self.transform.position),
-        ];
-
+        let mut transforms = vec![CurTransMat::Scale(scaled_size.width, scaled_size.height)];
+        if let Some(rotation) = self.transform.rotate {
+            let (scale_x, scale_y) = self.transform.scales_or_default();
+            let dpi = self.dpi();
+            let center = PdfPosition {
+                x: rotation.rotation_center_x.into_pt_with_dpi(dpi) * scale_x,
+                y: rotation.rotation_center_y.into_pt_with_dpi(dpi) * scale_y,
+            };
+            transforms.extend([
+                CurTransMat::Position(PdfPosition {
+                    x: -center.x,
+                    y: -center.y,
+                }),
+                CurTransMat::Rotate(rotation.angle_ccw_degrees),
+                CurTransMat::Position(center),
+            ]);
+        }
+        transforms.push(CurTransMat::Position(self.transform.position));
         transforms
     }
 }

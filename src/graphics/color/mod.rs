@@ -6,7 +6,7 @@ pub use image::*;
 use tracing::error;
 use tux_pdf_low::types::Object;
 
-use crate::document::IccProfileId;
+use crate::document::{IccProfileId, IdType, ResourceNotRegistered, SpotColorId};
 
 use super::{PdfObjectType, operation_keys};
 macro_rules! default_rgb_colors {
@@ -74,7 +74,27 @@ operation_keys!(ColorOperations => {
     /// ## Operands
     /// [c, m, y, k] where c, m, y, k are real numbers
     ///
-    NonStrokingCMYK => "k"
+    NonStrokingCMYK => "k",
+    /// Set the stroking color space
+    ///
+    /// ## Operands
+    /// name of a color space in the resource dictionary
+    StrokingColorSpace => "CS",
+    /// Set the non-stroking color space
+    ///
+    /// ## Operands
+    /// name of a color space in the resource dictionary
+    NonStrokingColorSpace => "cs",
+    /// Set the stroking color in the current color space
+    ///
+    /// ## Operands
+    /// one value per color component; a tint for `Separation`
+    StrokingColorN => "SCN",
+    /// Set the non-stroking color in the current color space
+    ///
+    /// ## Operands
+    /// one value per color component; a tint for `Separation`
+    NonStrokingColorN => "scn"
 });
 /// A fill or stroke color.
 #[derive(Debug, Clone, PartialEq, From)]
@@ -85,9 +105,8 @@ pub enum Color {
     Cmyk(Cmyk),
     /// `DeviceGray` color.
     Greyscale(Greyscale),
-    /// A spot (separation) color.
-    ///
-    /// Writing a spot color is not implemented yet and panics.
+    /// A spot (separation) color. Register its definition with
+    /// [`PdfDocument::add_spot_color`](crate::document::PdfDocument::add_spot_color).
     SpotColor(SpotColor),
 }
 impl Color {
@@ -146,10 +165,8 @@ pub trait HasColorParams {
     /// Takes both colors and writes the matching color operators to `writer`.
     ///
     /// # Errors
-    /// Returns an error if writing the color operations fails.
-    ///
-    /// # Panics
-    /// Panics if either color is a [`Color::SpotColor`], which is not implemented yet.
+    /// Returns an error if writing the color operations fails, or if a [`Color::SpotColor`]
+    /// is not registered on the document.
     fn write_colors(
         &mut self,
         resources: &crate::document::PdfResources,
@@ -177,7 +194,7 @@ pub struct ColorWriter<'style> {
 impl PdfObjectType for ColorWriter<'_> {
     fn write(
         self,
-        _: &crate::document::PdfResources,
+        resources: &crate::document::PdfResources,
         writer: &mut super::OperationWriter,
     ) -> Result<(), crate::TuxPdfError> {
         // TODO: Implement Color Space
@@ -195,7 +212,12 @@ impl PdfObjectType for ColorWriter<'_> {
                 Color::Cmyk(cmyk) => {
                     writer.add_operation(ColorOperations::StrokingCMYK, cmyk.into());
                 }
-                _ => todo!("Implement SpotColor"),
+                Color::SpotColor(spot) => spot.write_operations(
+                    resources,
+                    writer,
+                    ColorOperations::StrokingColorSpace,
+                    ColorOperations::StrokingColorN,
+                )?,
             }
         }
         if let Some(fill_color) = self.fill_color {
@@ -212,7 +234,12 @@ impl PdfObjectType for ColorWriter<'_> {
                 Color::Cmyk(cmyk) => {
                     writer.add_operation(ColorOperations::NonStrokingCMYK, cmyk.into());
                 }
-                _ => todo!("Implement SpotColor"),
+                Color::SpotColor(spot) => spot.write_operations(
+                    resources,
+                    writer,
+                    ColorOperations::NonStrokingColorSpace,
+                    ColorOperations::NonStrokingColorN,
+                )?,
             }
         }
         Ok(())
@@ -307,15 +334,32 @@ impl Greyscale {
         }
     }
 }
-/// A spot color with a CMYK fallback. Writing spot colors is not implemented yet.
-#[derive(Debug, Copy, Clone, PartialEq)]
+/// A tint of a registered spot color.
+#[derive(Debug, Clone, PartialEq)]
 pub struct SpotColor {
-    /// Cyan component of the fallback.
-    pub c: f32,
-    /// Magenta component of the fallback.
-    pub m: f32,
-    /// Yellow component of the fallback.
-    pub y: f32,
-    /// Black (key) component of the fallback.
-    pub k: f32,
+    /// The spot color returned by
+    /// [`PdfDocument::add_spot_color`](crate::document::PdfDocument::add_spot_color).
+    pub id: SpotColorId,
+    /// Amount of colorant, from `0.0` (none) to `1.0` (full).
+    pub tint: f32,
+}
+impl SpotColor {
+    /// A tint of the given spot color.
+    pub fn new(id: SpotColorId, tint: f32) -> Self {
+        Self { id, tint }
+    }
+    fn write_operations(
+        &self,
+        resources: &crate::document::PdfResources,
+        writer: &mut super::OperationWriter,
+        set_space: ColorOperations,
+        set_color: ColorOperations,
+    ) -> Result<(), crate::TuxPdfError> {
+        if resources.spot_colors.get(&self.id).is_none() {
+            return Err(ResourceNotRegistered::SpotColorId(self.id.clone()).into());
+        }
+        writer.add_operation(set_space, vec![Object::name(self.id.as_str())]);
+        writer.add_operation(set_color, vec![Object::Real(self.tint)]);
+        Ok(())
+    }
 }

@@ -87,6 +87,16 @@ pub enum TuxPdfError {
     /// The image's color type has no PDF equivalent.
     #[error("Unsupported image color type: {0:?}")]
     UnsupportedImageColorType(image::ColorType),
+    /// Text was drawn as lines with a font that has no outlines to draw, such as a
+    /// built-in font.
+    #[error("Font has no glyph outlines; draw_as_lines needs an embedded font")]
+    OutlinesUnavailable,
+    /// A glyph outline could not be read from the font.
+    #[error("Failed to draw glyph outline: {0}")]
+    GlyphOutlineError(String),
+    /// An image had no pixel data.
+    #[error("Image has no data")]
+    EmptyImageData,
     /// A JPEG header could not be read.
     #[error(transparent)]
     JpegHeaderError(#[from] document::jpeg::JpegHeaderError),

@@ -81,6 +81,9 @@ impl PdfDocumentWriter {
 
         match self.cross_reference_type {
             xref::XrefType::CrossReferenceStream => {
+                xref.write_as_stream(self.trailer, xref_start, self.max_id, &mut writer)?;
+            }
+            xref::XrefType::CrossReferenceTable => {
                 xref::write_xref_section(&mut writer, &xref)?;
                 let trailer = StandardTrailer {
                     trailer: self.trailer,
@@ -91,9 +94,6 @@ impl PdfDocumentWriter {
                 dictionary_writer.start_dictionary()?;
                 trailer.write_to_dictionary(&mut dictionary_writer)?;
                 dictionary_writer.end_dictionary()?;
-            }
-            xref::XrefType::CrossReferenceTable => {
-                xref.write_as_stream(self.trailer, xref_start, self.max_id, &mut writer)?;
             }
         }
         write!(writer, "\nstartxref\n{}\n%%EOF", xref_start)?;
@@ -145,5 +145,35 @@ fn should_skip_dictionary(dict: &Dictionary) -> bool {
         Ok(Some(name)) => matches!(name.as_slice(), b"ObjStm" | b"XRef" | b"Linearized"),
         Ok(None) => false,
         Err(_) => false,
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn save_with(xref_type: XrefType) -> String {
+        let mut doc = PdfDocumentWriter {
+            cross_reference_type: xref_type,
+            ..Default::default()
+        };
+        doc.add_object(Object::Integer(1));
+        let mut out = Vec::new();
+        doc.save(&mut out).unwrap();
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    #[test]
+    fn table_writes_classic_xref() {
+        let out = save_with(XrefType::CrossReferenceTable);
+        assert!(out.contains("xref\n0 "));
+        assert!(out.contains("trailer\n"));
+        assert!(!out.contains("/XRef"));
+    }
+
+    #[test]
+    fn stream_writes_xref_stream() {
+        let out = save_with(XrefType::CrossReferenceStream);
+        assert!(out.contains("/XRef"));
+        assert!(!out.contains("trailer\n"));
     }
 }

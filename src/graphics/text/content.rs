@@ -166,6 +166,12 @@ impl TextItem {
         {
             return Self::write_emoji_images(&text, &state, parsed_font, writer, cursor);
         }
+        if state.as_outlines {
+            let InternalFontTypes::External(parsed_font) = &state.font_type else {
+                return Err(TuxPdfError::OutlinesUnavailable);
+            };
+            return super::outline::write_outlined_text(&text, &state, parsed_font, writer, cursor);
+        }
 
         let text_size = state
             .font_type
@@ -246,38 +252,7 @@ impl TextItem {
                 cursor.x += glyph_width;
                 total_width += glyph_width;
 
-                // Re-enter text mode with absolute positioning via Tm.
-                // Tm sets both the text matrix AND text line matrix, so subsequent
-                // relative Td (e.g., line spacing) will be relative to this position.
-                // We set the line matrix to (origin_x, cursor.y) so that a later
-                // Td(0, lineHeight) correctly moves to the next line at the left margin,
-                // then use a relative Td to advance X to the current cursor position.
-                writer.push_empty_op(TextOperations::BeginText);
-                writer.add_operation(
-                    TextOperations::SetTextMatrix,
-                    vec![
-                        Object::Real(1.0),
-                        Object::Real(0.0),
-                        Object::Real(0.0),
-                        Object::Real(1.0),
-                        cursor.origin_x.into(),
-                        cursor.y.into(),
-                    ],
-                );
-                // Advance from line start to current cursor X
-                writer.add_operation(
-                    TextOperations::TextPosition,
-                    PdfPosition {
-                        x: cursor.x - cursor.origin_x,
-                        y: Pt::default(),
-                    }
-                    .into(),
-                );
-                // Re-set font (will be overridden by Q if inside a modifier block)
-                writer.add_operation(
-                    TextOperations::TextFont,
-                    vec![state.font.clone().into(), font_size.into()],
-                );
+                reenter_text(state, writer, cursor);
             } else {
                 // No cached image, fall back to text rendering
                 let text = parsed_font.encode_text(&c.to_string());
@@ -529,4 +504,42 @@ fn str_to_lines(text: &str) -> Vec<TextLine> {
             modifiers: Vec::new(),
         })
         .collect()
+}
+
+/// Re-enters text mode after drawing outside a text object.
+///
+/// `Tm` sets both the text matrix and the text line matrix. Setting the line matrix to
+/// `(origin_x, cursor.y)` keeps a later relative `Td(0, line_height)` at the left margin,
+/// and the following `Td` advances to the cursor.
+pub(super) fn reenter_text(
+    state: &TextBlockState<'_>,
+    writer: &mut OperationWriter,
+    cursor: &TextCursor,
+) {
+    let font_size = state.font_size;
+    writer.push_empty_op(TextOperations::BeginText);
+    writer.add_operation(
+        TextOperations::SetTextMatrix,
+        vec![
+            Object::Real(1.0),
+            Object::Real(0.0),
+            Object::Real(0.0),
+            Object::Real(1.0),
+            cursor.origin_x.into(),
+            cursor.y.into(),
+        ],
+    );
+    writer.add_operation(
+        TextOperations::TextPosition,
+        PdfPosition {
+            x: cursor.x - cursor.origin_x,
+            y: Pt::default(),
+        }
+        .into(),
+    );
+    // Re-set font (will be overridden by Q if inside a modifier block)
+    writer.add_operation(
+        TextOperations::TextFont,
+        vec![state.font.clone().into(), font_size.into()],
+    );
 }

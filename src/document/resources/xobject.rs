@@ -4,9 +4,15 @@ pub use pdf_image::*;
 mod form;
 pub use form::*;
 use std::collections::BTreeMap;
-use tux_pdf_low::types::{Dictionary, Object};
+use tux_pdf_low::types::{Dictionary, Object, ReferenceOrObject, Stream};
 
-use crate::{TuxPdfError, document::DocumentWriter};
+use crate::{
+    TuxPdfError,
+    document::{
+        DocumentWriter, PdfResources,
+        types::{PdfDirectoryType, Resources},
+    },
+};
 
 use super::{IdType, ObjectMapType};
 /// Identifies an [`XObject`] registered in an [`XObjectMap`].
@@ -60,15 +66,61 @@ impl XObjectMap {
     ) -> Option<XObjectRef<'resources>> {
         self.map.get(id).map(|xobject| xobject.as_ref())
     }
+    /// Builds the content stream of every form.
+    ///
+    /// Forms are rendered while `resources` is still intact, because their content looks up
+    /// fonts, images, and spot colors the same way page content does. All forms share one
+    /// `/Resources` dictionary that points at the document-wide resource objects.
+    pub(crate) fn render_forms(
+        &self,
+        resources: &PdfResources,
+        writer: &mut DocumentWriter,
+    ) -> Result<BTreeMap<XObjectId, Stream>, TuxPdfError> {
+        let mut forms = self
+            .map
+            .iter()
+            .filter_map(|(id, xobject)| match xobject {
+                XObject::Form(form) => Some((id, form)),
+                XObject::Image(_) => None,
+            })
+            .peekable();
+        if forms.peek().is_none() {
+            return Ok(BTreeMap::new());
+        }
+        let form_resources = Resources {
+            font: Some(ReferenceOrObject::Reference(writer.font_id())),
+            xobject: Some(ReferenceOrObject::Reference(writer.xobjects_id())),
+            color_space: (!resources.spot_colors.is_empty())
+                .then(|| ReferenceOrObject::Reference(writer.color_spaces_id())),
+            properties: None,
+        };
+        let resources_id = writer.insert_object(form_resources.into_dictionary().into());
+        forms
+            .map(|(id, form)| Ok((id.clone(), form.render(resources, resources_id)?)))
+            .collect()
+    }
     /// Writes the `XObjects` into the pdf file
-    pub(crate) fn dictionary(self, writer: &mut DocumentWriter) -> Result<Dictionary, TuxPdfError> {
+    ///
+    /// `forms` holds the content streams built by [`render_forms`](Self::render_forms).
+    pub(crate) fn dictionary(
+        self,
+        mut forms: BTreeMap<XObjectId, Stream>,
+        writer: &mut DocumentWriter,
+    ) -> Result<Dictionary, TuxPdfError> {
         let mut xobject_dict = Dictionary::new();
         for (id, xobject) in self.map.into_iter() {
             let dictionary: Object = match xobject {
-                XObject::Image(image) => image.image.into_stream()?.into(),
-                XObject::Form(_) => {
-                    todo!("FormXObject dictionary")
+                XObject::Image(image) => {
+                    let PdfXObjectImage { mut image, mask } = *image;
+                    if let Some(mask) = mask {
+                        image.smask = Some(writer.insert_object(Object::from(mask.into_stream()?)));
+                    }
+                    image.into_stream()?.into()
                 }
+                XObject::Form(_) => forms
+                    .remove(&id)
+                    .ok_or(TuxPdfError::InvalidReference("rendered Form XObject"))?
+                    .into(),
             };
             let object_id = writer.insert_object(dictionary);
             xobject_dict.set(id.to_string(), object_id);
@@ -92,8 +144,6 @@ pub enum XObject {
     Image(Box<PdfXObjectImage>),
     /// Form `XObject`, NOT A PDF FORM, this just allows repeatable content
     /// on a page
-    ///
-    /// Not implemented yet: saving a document that contains one panics.
     Form(Box<FormXObject>),
 }
 impl XObject {

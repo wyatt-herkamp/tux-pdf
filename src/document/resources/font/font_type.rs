@@ -197,6 +197,14 @@ pub enum ExternalFont {
     /// A font backed by `'static` data.
     Static(super::static_font::StaticTtfFace),
 }
+impl ExternalFont {
+    pub(crate) fn skrifa_font(&self) -> FontRef<'_> {
+        match self {
+            ExternalFont::Owned(face) => face.font_ref(),
+            ExternalFont::Static(face) => face.font_ref(),
+        }
+    }
+}
 impl ExternalLoadedFont for ExternalFont {
     fn units_per_em(&self) -> u16 {
         match self {

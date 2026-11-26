@@ -100,7 +100,10 @@ impl TableLayout {
         let styles: GraphicStyles = (&outer_styles).into();
 
         if styles.fill_color.is_none() {
-            let position = self.start;
+            let position = PdfPosition {
+                x: self.start.x,
+                y: self.start.y - self.final_size.height,
+            };
             debug!(?styles, "Table Outline");
             let simple_lines: StraightLine = OutlineRect {
                 position,
@@ -198,7 +201,7 @@ impl TableLayout {
             for column in &self.columns {
                 let cell_box_position = PdfPosition {
                     x: column.x,
-                    y: row.border_line_y + row.height,
+                    y: row.border_line_y,
                 };
                 let cell_box_size = Size {
                     width: column.width,

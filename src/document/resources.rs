@@ -1,12 +1,14 @@
 mod font;
 mod icc_profile;
 mod layers;
+mod spot_color;
 mod xobject;
 use std::fmt::Debug;
 
 pub use font::*;
 pub use icc_profile::*;
 pub use layers::*;
+pub use spot_color::*;
 use thiserror::Error;
 pub use xobject::*;
 
@@ -26,6 +28,9 @@ pub enum ResourceNotRegistered {
     /// A layer.
     #[error("Layer not registered: {0:?}")]
     LayerId(LayerId),
+    /// A spot color.
+    #[error("Spot color not registered: {0:?}")]
+    SpotColorId(SpotColorId),
 }
 impl From<FontRef> for ResourceNotRegistered {
     fn from(font_ref: FontRef) -> Self {
@@ -49,6 +54,8 @@ pub struct PdfResources {
     //pub extgstates: ExtendedGraphicsStateMap,
     /// Map of optional content groups
     pub layers: PdfLayerMap,
+    /// Spot colors, written as `Separation` color spaces
+    pub spot_colors: SpotColorMap,
     /// Controls how color emoji fonts are rendered
     pub emoji_render_mode: EmojiRenderMode,
     /// Cache of rasterized emoji glyphs

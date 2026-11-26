@@ -15,11 +15,6 @@ impl<W> CountingWriter<W> {
         CountingWriter { writer, count: 0 }
     }
 
-    /// Returns the wrapped writer.
-    pub fn into_inner(self) -> W {
-        self.writer
-    }
-
     /// The number of bytes written so far.
     pub fn count(&self) -> usize {
         self.count

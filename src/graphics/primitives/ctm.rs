@@ -8,7 +8,7 @@
  * - x and y coordinates on the page
  * - the width and height of shapes
  * - the angle of rotation
-*/
+ */
 use std::{iter::Product, ops::Mul};
 
 use tracing::debug;

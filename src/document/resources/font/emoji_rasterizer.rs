@@ -208,8 +208,7 @@ fn pixmap_to_pdf_image(pixmap: resvg::tiny_skia::Pixmap) -> Result<PdfXObjectIma
     let mut rgb_data = Vec::with_capacity((width * height * 3) as usize);
     let mut alpha_data = Vec::with_capacity((width * height) as usize);
 
-    for pixel in pixels.chunks_exact(4) {
-        let (r, g, b, a) = (pixel[0], pixel[1], pixel[2], pixel[3]);
+    for &[r, g, b, a] in pixels.as_chunks::<4>().0 {
         if a == 0 {
             rgb_data.extend_from_slice(&[255, 255, 255]);
             alpha_data.push(0);

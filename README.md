@@ -1,5 +1,8 @@
 # Tux-PDF
 
+[![CI](https://github.com/wyatt-herkamp/tux-pdf/actions/workflows/ci.yml/badge.svg)](https://github.com/wyatt-herkamp/tux-pdf/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-main-blue)](https://wyatt-herkamp.github.io/tux-pdf/tux_pdf/)
+
 A simple to use PDF generator for Rust
 
 

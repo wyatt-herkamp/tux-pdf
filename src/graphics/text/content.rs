@@ -361,18 +361,17 @@ impl TextLine {
         }
         if extra_items.is_empty() {
             lines.push(self);
-            Ok(LineMaxWidth::LeftoverSpace(current_max_width))
-        } else {
-            let modifiers = self.modifiers.clone();
-            lines.push(self);
-            extra_items.extend(item_iterator);
-            let new_line = TextLine {
-                items: extra_items,
-                modifiers,
-            };
-            new_line.apply_max_width(max_width, current_state, lines)?;
-            Ok(LineMaxWidth::SplitLines)
+            return Ok(LineMaxWidth::LeftoverSpace(current_max_width));
         }
+        let modifiers = self.modifiers.clone();
+        lines.push(self);
+        extra_items.extend(item_iterator);
+        let new_line = TextLine {
+            items: extra_items,
+            modifiers,
+        };
+        new_line.apply_max_width(max_width, current_state, lines)?;
+        Ok(LineMaxWidth::SplitLines)
     }
 }
 /// The lines of a [`TextBlock`](crate::graphics::TextBlock), from top to bottom.

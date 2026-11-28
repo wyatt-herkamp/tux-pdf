@@ -20,12 +20,7 @@ thiserror = "2"
 indexmap = "2"
 tracing.workspace = true
 
-
-
-derive_more.workspace = true
-
 flate2 = { version = "1", optional = true }
-weezl = { version = "0.2", optional = true }
 
 [dev-dependencies]
 anyhow = "1"
@@ -33,4 +28,4 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
 [features]
 default = ["all_compression"]
-all_compression = ["flate2", "weezl"]
+all_compression = ["flate2"]

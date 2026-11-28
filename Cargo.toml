@@ -25,6 +25,8 @@ description = "A PDF generator for reports, invoices, and other documents built 
 readme = "README.md"
 keywords = ["pdf", "document", "report", "table"]
 categories = ["text-processing", "rendering"]
+# tests/ holds ~100MB of fonts; crates.io rejects packages over 10MB.
+include = ["src/**/*", "README.md", "CHANGELOG.md", "LICENSE-*"]
 
 [package.metadata.docs.rs]
 all-features = true

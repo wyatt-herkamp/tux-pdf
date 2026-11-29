@@ -45,3 +45,95 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
+
+  generate-pdfs:
+    name: generate-pdfs (${{ matrix.side }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    env:
+      TUX_PDF_TEST_CREATION_DATE: "2024-01-01T00:00:00Z"
+      TUX_PDF_TEST_SEED: "42"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.side == 'before' && (github.event.pull_request.base.sha || github.event.before) || github.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: pdfs
+      # tux-pdf-low/tests/output/hello_world.pdf is committed; remove it so only freshly generated files are archived
+      - name: Clean output directories
+        run: rm -rf tests/output tux-pdf-low/tests/output
+      # Failures are reported by the `test` job; keep going so the archive is still produced
+      - name: Generate test PDFs
+        continue-on-error: true
+        run: cargo test --workspace --all-features --release -- --include-ignored
+      - name: Generate example PDFs
+        continue-on-error: true
+        run: |
+          mkdir -p pdfs/examples
+          cargo run --release --example hello_world -- pdfs/examples/hello_world.pdf
+      - name: Collect PDFs
+        if: always()
+        run: |
+          mkdir -p pdfs/tux-pdf pdfs/tux-pdf-low
+          cp tests/output/*.pdf pdfs/tux-pdf/ 2>/dev/null || true
+          cp tux-pdf-low/tests/output/*.pdf pdfs/tux-pdf-low/ 2>/dev/null || true
+          git rev-parse HEAD > pdfs/COMMIT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pdfs-${{ matrix.side }}
+          path: pdfs
+          retention-days: 1
+
+  pdf-archive:
+    needs: generate-pdfs
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: pdfs-before
+          path: pdf-comparison/before
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: pdfs-after
+          path: pdf-comparison/after
+      - name: Build manifest
+        working-directory: pdf-comparison
+        run: |
+          mkdir -p before after
+          hashes() { (cd "$1" && find . -name '*.pdf' -type f | sort | xargs -r sha256sum) ; }
+          hashes before > ../before.sha
+          hashes after > ../after.sha
+          {
+            echo "# PDF comparison"
+            echo
+            echo "Before: \`$(cat before/COMMIT 2>/dev/null || echo unknown)\`  "
+            echo "After: \`$(cat after/COMMIT 2>/dev/null || echo unknown)\`"
+            echo
+            echo "| File | Status |"
+            echo "| --- | --- |"
+            cat ../before.sha ../after.sha | awk '{print $2}' | sort -u | while read -r file; do
+              b=$(awk -v f="$file" '$2 == f {print $1}' ../before.sha)
+              a=$(awk -v f="$file" '$2 == f {print $1}' ../after.sha)
+              if [ -z "$b" ]; then status=added
+              elif [ -z "$a" ]; then status=removed
+              elif [ "$a" = "$b" ]; then status=same
+              else status=changed
+              fi
+              echo "| \`${file#./}\` | $status |"
+            done
+          } > MANIFEST.md
+          cat MANIFEST.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pdf-comparison-${{ github.event.pull_request.number || github.sha }}
+          path: pdf-comparison
+          retention-days: 14

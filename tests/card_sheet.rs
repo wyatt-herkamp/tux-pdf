@@ -34,6 +34,7 @@ fn jpeg_card_sheet() -> anyhow::Result<()> {
     let jpeg_len = jpeg.len();
 
     let mut doc = PdfDocument::new("Card Sheet");
+    test_utils::set_metadata_for_test(&mut doc);
     let image = PdfXObjectImage::from_jpeg_bytes(jpeg)?;
     assert_eq!(image.image.size.width.0, 672);
     let id = doc.add_xobject(image);

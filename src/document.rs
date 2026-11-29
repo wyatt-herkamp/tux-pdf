@@ -6,11 +6,16 @@ pub mod conformance;
 mod meta;
 mod resources;
 
-use std::{collections::BTreeMap, io::Write, mem};
+use std::{
+    collections::{BTreeMap, HashSet},
+    io::Write,
+    mem,
+};
 
 use crate::{
     TuxPdfError, TuxPdfResult,
     document::emoji_rasterizer,
+    forms::write::FieldWriter,
     graphics::{OperationWriter, PdfObject, PdfObjectType},
     page::PdfPage,
 };
@@ -20,7 +25,9 @@ use tux_pdf_low::{
     document::PdfDocumentWriter,
     types::{Dictionary, Object, ObjectId, ReferenceOrObject},
 };
-use types::{OptionalContentProperties, Page, PagesObject, PdfDirectoryType, Resources};
+use types::{
+    AcroFormDictionary, OptionalContentProperties, Page, PagesObject, PdfDirectoryType, Resources,
+};
 pub mod types;
 /// A PDF document being built.
 ///
@@ -138,6 +145,7 @@ impl PdfDocument {
         // Pre-rasterize emoji glyphs if RasterizeToImage mode is active.
         // Must happen before pages are written so XObjects are available.
         self.prepare_emoji_resources()?;
+        self.prepare_form_fields()?;
 
         let mut writer = DocumentWriter::default();
         {
@@ -170,6 +178,7 @@ impl PdfDocument {
         }
 
         for page in self.pages {
+            let page_id = (!page.fields.is_empty()).then(|| writer.new_object_id());
             let mut layers = Vec::new();
             for layer_id in page.layers {
                 let layer = writer
@@ -216,7 +225,17 @@ impl PdfDocument {
                 };
                 Some(writer.insert_object(resources.into_dictionary().into()))
             };
-            let page = Page {
+            let mut annots = Vec::new();
+            if let Some(page_id) = page_id {
+                let resources_id = writer.form_resources_id(&self.resources);
+                let field_writer = FieldWriter::new(&self.resources, resources_id, page_id);
+                for field in &page.fields {
+                    let written = field_writer.write(field, &mut writer)?;
+                    annots.extend(written.widget_ids);
+                    writer.form_fields.push(written.field_id);
+                }
+            }
+            let page_dictionary = Page {
                 parent_id: writer.pages_id(),
                 contents_id: content_ids,
                 resources_id,
@@ -226,9 +245,16 @@ impl PdfDocument {
                 bleed_box: page.bleed_box.map(|bb| bb.to_array()),
                 trim_box: page.trim_box.map(|tb| tb.to_array()),
                 rotation: page.rotate.map(Object::from),
-            };
+                annots,
+            }
+            .into_dictionary();
 
-            writer.new_page(page.into_dictionary());
+            match page_id {
+                Some(page_id) => writer.set_page(page_id, page_dictionary),
+                None => {
+                    writer.new_page(page_dictionary);
+                }
+            }
         }
         let forms = self
             .resources
@@ -265,6 +291,46 @@ impl PdfDocument {
     /// Appends a page to the end of the document.
     pub fn add_page(&mut self, page: PdfPage) {
         self.pages.push(page);
+    }
+
+    /// Validates form fields and registers the built-in fonts they use.
+    ///
+    /// Must run before pages are written, since appearance streams look fonts up while the
+    /// resources are still intact.
+    fn prepare_form_fields(&mut self) -> TuxPdfResult<()> {
+        let mut names = HashSet::new();
+        let mut uses_check_marks = false;
+        for field in self.pages.iter().flat_map(|page| &page.fields) {
+            let name = &field.options().name;
+            if !names.insert(name.as_str()) {
+                return Err(TuxPdfError::DuplicateFieldName(name.clone()));
+            }
+            uses_check_marks |= field.uses_check_marks();
+            match field.font() {
+                Some(FontRef::Builtin(font)) => {
+                    self.resources.fonts.register_builtin_font(*font);
+                }
+                Some(FontRef::External(font_id))
+                    if self.resources.fonts.get_external_font(font_id).is_none() =>
+                {
+                    return Err(ResourceNotRegistered::FontId(font_id.clone()).into());
+                }
+                _ => {}
+            }
+        }
+        if names.is_empty() {
+            return Ok(());
+        }
+        // The /AcroForm /DA references Helvetica.
+        self.resources
+            .fonts
+            .register_builtin_font(BuiltinFont::Helvetica);
+        if uses_check_marks {
+            self.resources
+                .fonts
+                .register_builtin_font(BuiltinFont::ZapfDingbats);
+        }
+        Ok(())
     }
 
     /// Pre-rasterizes emoji glyphs used in the document when `RasterizeToImage` mode is active.
@@ -437,6 +503,10 @@ pub(crate) struct DocumentWriter {
     pages: Vec<ObjectId>,
 
     pages_id: Option<ObjectId>,
+    /// Top-level form fields, listed in the catalog's `/AcroForm`.
+    pub(crate) form_fields: Vec<ObjectId>,
+    /// Resource dictionary shared by form `XObjects` and field appearance streams.
+    form_resources: Option<ObjectId>,
     uses_shared_resources: bool,
     resources_id: Option<ObjectId>,
     info_dict: Option<ObjectId>,
@@ -480,6 +550,38 @@ impl DocumentWriter {
         let page_id = self.insert_object(page.into());
         self.pages.push(page_id);
         page_id
+    }
+    /// Adds a page under an ID reserved earlier with [`new_object_id`](Self::new_object_id).
+    pub fn set_page(&mut self, page_id: ObjectId, page: Dictionary) {
+        self.document.set_object(page_id, page);
+        self.pages.push(page_id);
+    }
+    pub fn set_object(&mut self, id: ObjectId, object: impl Into<Object>) {
+        self.document.set_object(id, object);
+    }
+    #[cfg(test)]
+    pub fn get_object(&self, id: ObjectId) -> Option<&Object> {
+        self.document.get_object(&id)
+    }
+    /// Gets or creates the resource dictionary that form `XObjects` and field appearance
+    /// streams share. It points at the document-wide font, `XObject`, color space, and
+    /// graphics state dictionaries.
+    pub fn form_resources_id(&mut self, resources: &PdfResources) -> ObjectId {
+        if let Some(id) = self.form_resources {
+            return id;
+        }
+        let form_resources = Resources {
+            font: Some(ReferenceOrObject::Reference(self.font_id())),
+            xobject: Some(ReferenceOrObject::Reference(self.xobjects_id())),
+            color_space: (!resources.spot_colors.is_empty())
+                .then(|| ReferenceOrObject::Reference(self.color_spaces_id())),
+            ext_g_state: (!resources.graphics_states.is_empty())
+                .then(|| ReferenceOrObject::Reference(self.ext_g_states_id())),
+            properties: None,
+        };
+        let id = self.insert_object(form_resources.into_dictionary().into());
+        self.form_resources = Some(id);
+        id
     }
     /// Gets or creates a pages object id
     pub fn pages_id(&mut self) -> ObjectId {
@@ -531,6 +633,8 @@ impl DocumentWriter {
             ext_g_states,
             pages,
             pages_id,
+            form_fields,
+            form_resources: _,
             uses_shared_resources,
             resources_id,
             info_dict,
@@ -574,6 +678,19 @@ impl DocumentWriter {
                 ..Default::default()
             };
             catalog_object.oc_properties = Some(oc_properties);
+        }
+        if !form_fields.is_empty() {
+            let fonts = fonts.ok_or(TuxPdfError::InvalidReference("font dictionary"))?;
+            let default_appearance = crate::forms::write::default_appearance(
+                &FontRef::Builtin(BuiltinFont::Helvetica),
+                0.0,
+                &crate::graphics::color::BLACK_RGB,
+            );
+            catalog_object.acro_form = Some(AcroFormDictionary {
+                fields: form_fields,
+                fonts,
+                default_appearance,
+            });
         }
         // Create Catalog object
         let catalog_id = document.add_object(catalog_object.into_dictionary());

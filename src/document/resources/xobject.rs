@@ -4,14 +4,11 @@ pub use pdf_image::*;
 mod form;
 pub use form::*;
 use std::collections::BTreeMap;
-use tux_pdf_low::types::{Dictionary, Object, ReferenceOrObject, Stream};
+use tux_pdf_low::types::{Dictionary, Object, Stream};
 
 use crate::{
     TuxPdfError,
-    document::{
-        DocumentWriter, PdfResources,
-        types::{PdfDirectoryType, Resources},
-    },
+    document::{DocumentWriter, PdfResources},
 };
 
 use super::{IdRng, IdType, ObjectMapType};
@@ -84,16 +81,7 @@ impl XObjectMap {
         if forms.peek().is_none() {
             return Ok(BTreeMap::new());
         }
-        let form_resources = Resources {
-            font: Some(ReferenceOrObject::Reference(writer.font_id())),
-            xobject: Some(ReferenceOrObject::Reference(writer.xobjects_id())),
-            color_space: (!resources.spot_colors.is_empty())
-                .then(|| ReferenceOrObject::Reference(writer.color_spaces_id())),
-            ext_g_state: (!resources.graphics_states.is_empty())
-                .then(|| ReferenceOrObject::Reference(writer.ext_g_states_id())),
-            properties: None,
-        };
-        let resources_id = writer.insert_object(form_resources.into_dictionary().into());
+        let resources_id = writer.form_resources_id(resources);
         forms
             .map(|(id, form)| Ok((id.clone(), form.render(resources, resources_id)?)))
             .collect()

@@ -29,7 +29,7 @@ macro_rules! operation_keys {
                 $variant
             ),*
         }
-        impl crate::graphics::ops::OperationKeyType for $key_group_name {
+        impl crate::graphics::OperationKeyType for $key_group_name {
             fn key(&self) -> &str {
                 match self {
                     $(

@@ -99,6 +99,9 @@ pub struct CatalogObject {
 
     /// `/OpenAction`: action run when the document is opened.
     pub open_action: Option<PdfAction>,
+
+    /// `/AcroForm`: the document's interactive form. Required when any form field is used.
+    pub acro_form: Option<AcroFormDictionary>,
 }
 impl PdfDirectoryType for CatalogObject {
     fn dictionary_type_key() -> &'static str {
@@ -112,6 +115,7 @@ impl PdfDirectoryType for CatalogObject {
             page_mode,
             oc_properties,
             open_action,
+            acro_form,
         } = self;
         let mut catalog: Dictionary = dictionary! {
             "Type" => Object::name(Self::dictionary_type_key()),
@@ -128,8 +132,41 @@ impl PdfDirectoryType for CatalogObject {
         if let Some(open_action) = open_action {
             catalog.set("OpenAction", open_action);
         }
+        if let Some(acro_form) = acro_form {
+            catalog.set("AcroForm", acro_form.into_dictionary());
+        }
 
         catalog
+    }
+}
+
+/// The catalog's `/AcroForm` dictionary.
+///
+/// Table 218 – Entries in the interactive form dictionary
+#[derive(Debug, Clone, PartialEq)]
+pub struct AcroFormDictionary {
+    /// `/Fields`: the top-level fields.
+    pub fields: Vec<ObjectId>,
+    /// The font dictionary listed under `/DR /Font`, the fonts fields may use.
+    pub fonts: ObjectId,
+    /// `/DA`: default appearance for fields that do not set their own.
+    pub default_appearance: String,
+}
+impl PdfDirectoryType for AcroFormDictionary {
+    fn dictionary_type_key() -> &'static str {
+        "AcroForm"
+    }
+    fn into_dictionary(self) -> Dictionary {
+        let AcroFormDictionary {
+            fields,
+            fonts,
+            default_appearance,
+        } = self;
+        dictionary! {
+            "Fields" => Object::Array(fields.into_iter().map(Object::from).collect()),
+            "DR" => dictionary! { "Font" => fonts },
+            "DA" => Object::string_literal_owned(default_appearance)
+        }
     }
 }
 
@@ -203,6 +240,8 @@ pub struct Page {
     pub trim_box: Option<Vec<Object>>,
     /// `/Rotate`: clockwise rotation in multiples of 90 degrees.
     pub rotation: Option<Object>,
+    /// `/Annots`: annotations on the page, such as form field widgets.
+    pub annots: Vec<ObjectId>,
 }
 impl PdfDirectoryType for Page {
     fn dictionary_type_key() -> &'static str {
@@ -220,6 +259,7 @@ impl PdfDirectoryType for Page {
             bleed_box,
             trim_box,
             rotation,
+            annots,
         } = self;
         let mut dictionary = dictionary! {
             "Type" => Object::name("Page"),
@@ -245,6 +285,12 @@ impl PdfDirectoryType for Page {
         }
         if let Some(rotation) = rotation {
             dictionary.set("Rotate", rotation);
+        }
+        if !annots.is_empty() {
+            dictionary.set(
+                "Annots",
+                Object::Array(annots.into_iter().map(Object::from).collect()),
+            );
         }
         dictionary
     }

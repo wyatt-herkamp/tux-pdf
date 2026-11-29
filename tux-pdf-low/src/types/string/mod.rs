@@ -203,6 +203,22 @@ impl PdfString {
             PdfString::Hexadecimal(text) => text,
         }
     }
+    /// Creates a PDF text string (PDF 32000-1:2008 §7.9.2.2) for values readers show to people,
+    /// such as form field names and values.
+    ///
+    /// ASCII text is written as a literal. Anything else is written as UTF-16BE with a byte
+    /// order mark, since PDFDocEncoding cannot represent most Unicode.
+    pub fn text_string(text: &str) -> Self {
+        if text.is_ascii() {
+            return Self::literal(text);
+        }
+        let mut bytes = Vec::with_capacity(2 + text.len() * 2);
+        bytes.extend_from_slice(&[0xFE, 0xFF]);
+        for unit in text.encode_utf16() {
+            bytes.extend_from_slice(&unit.to_be_bytes());
+        }
+        Self::Hexadecimal(bytes)
+    }
 
     fn escape_literal(text: Cow<'_, [u8]>) -> Vec<u8> {
         let mut escape_indice = Vec::new();
@@ -289,6 +305,19 @@ mod tests {
         let mut buffer = Vec::new();
         name.encode(&mut buffer).unwrap();
         assert_eq!(buffer, b"/Test");
+    }
+    #[test]
+    pub fn text_string_ascii_is_literal() {
+        let value = super::PdfString::text_string("Name (a)");
+        assert_eq!(value, super::PdfString::Literal(b"Name (a)".to_vec()));
+    }
+    #[test]
+    pub fn text_string_unicode_is_utf16be_with_bom() {
+        let value = super::PdfString::text_string("é");
+        assert_eq!(
+            value,
+            super::PdfString::Hexadecimal(vec![0xFE, 0xFF, 0x00, 0xE9])
+        );
     }
     #[test]
     pub fn name_ref_views_bytes() {

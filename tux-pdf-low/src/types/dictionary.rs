@@ -52,6 +52,14 @@ impl Dictionary {
     pub fn set_type(&mut self, value: impl Into<Name>) {
         self.set("Type", value.into());
     }
+    /// The number of entries.
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+    /// Returns `true` if the dictionary has no entries.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
     /// Inserts or replaces an entry.
     pub fn set(&mut self, key: impl Into<Name>, value: impl Into<Object>) {
         self.0.insert(key.into(), value.into());

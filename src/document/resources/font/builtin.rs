@@ -64,9 +64,15 @@ impl FontType for BuiltinFont {
 }
 impl From<BuiltinFont> for Dictionary {
     fn from(value: BuiltinFont) -> Self {
+        // Symbol and ZapfDingbats have their own built-in encodings with no Latin glyph names,
+        // so WinAnsiEncoding would make every character map to a missing glyph.
+        let encoding = match value {
+            BuiltinFont::Symbol | BuiltinFont::ZapfDingbats => None,
+            _ => Some(FontEncoding::WinAnsiEncoding),
+        };
         FontObject {
             sub_type: BuiltinFontSubType,
-            encoding: Some(FontEncoding::WinAnsiEncoding),
+            encoding,
             base_font: value.name().into(),
         }
         .into_dictionary()

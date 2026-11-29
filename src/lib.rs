@@ -36,6 +36,7 @@
 //! # Modules
 //! - [`document`]: the document, its metadata, and shared resources (fonts, images, layers).
 //! - [`page`]: pages and standard page sizes.
+//! - [`forms`]: interactive form fields such as text boxes and checkboxes.
 //! - [`graphics`]: text, images, shapes, lines, colors, and styling.
 //! - [`layouts`]: higher-level layouts such as tables and flex/grid layouts.
 //! - [`units`]: length units such as [`Pt`](units::Pt) and [`Mm`](units::Mm).
@@ -52,6 +53,7 @@ use layouts::{LayoutError, table::TableError};
 use thiserror::Error;
 
 pub mod document;
+pub mod forms;
 pub mod graphics;
 pub mod page;
 pub mod time_impl;
@@ -69,6 +71,9 @@ pub enum TuxPdfError {
     /// The document was saved without any pages.
     #[error("No pages created")]
     NoPagesCreated,
+    /// Two form fields share a name. Field names must be unique within a document.
+    #[error("Duplicate form field name: {0}")]
+    DuplicateFieldName(String),
     /// An object ID could not be parsed or resolved.
     #[error("Invalid object id: {0}")]
     InvalidObjectId(String),

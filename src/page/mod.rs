@@ -1,6 +1,7 @@
 //! Pages and standard page sizes.
 use crate::{
     document::LayerId,
+    forms::FormField,
     graphics::{LayerType, PdfObject, shapes::OutlineRect, size::Size},
 };
 
@@ -32,6 +33,8 @@ pub struct PdfPage {
     pub contents: Vec<PdfObject>,
     /// Layers that are present on this page
     pub layers: Vec<LayerId>,
+    /// Interactive form fields placed on this page
+    pub fields: Vec<FormField>,
 }
 impl LayerType for PdfPage {
     fn add_to_layer(&mut self, object: impl Into<PdfObject>) -> Result<(), crate::TuxPdfError> {
@@ -46,8 +49,6 @@ impl PdfPage {
 
         Self {
             media_box,
-            contents: Vec::new(),
-            layers: Vec::new(),
             ..Default::default()
         }
     }
@@ -74,5 +75,9 @@ impl PdfPage {
     /// Add a layer to the page
     pub fn add_layer(&mut self, layer: LayerId) {
         self.layers.push(layer);
+    }
+    /// Places an interactive form field on the page. See [`forms`](crate::forms).
+    pub fn add_field(&mut self, field: impl Into<FormField>) {
+        self.fields.push(field.into());
     }
 }

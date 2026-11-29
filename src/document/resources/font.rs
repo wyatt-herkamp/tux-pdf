@@ -1,6 +1,6 @@
 use std::{
     borrow::Cow,
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet},
     fmt::Debug,
 };
 mod builtin;
@@ -29,7 +29,7 @@ use crate::{
     units::{Pt, UnitType},
 };
 
-use super::{IdType, ObjectMapType, XObjectId};
+use super::{IdRng, IdType, ObjectMapType, XObjectId};
 
 /// Controls how color emoji fonts are rendered in the PDF.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -112,15 +112,11 @@ impl GlyphMetrics {
 pub struct FontId(pub(crate) String);
 
 impl IdType for FontId {
-    fn new_random() -> Self {
-        Self(crate::utils::random::random_character_string(32))
+    fn new_random(rng: &IdRng) -> Self {
+        Self(rng.random_string(32))
     }
-    fn add_random_suffix(self) -> Self {
-        Self(format!(
-            "{}-{}",
-            self.0,
-            crate::utils::random::random_character_string(8)
-        ))
+    fn add_random_suffix(self, rng: &IdRng) -> Self {
+        Self(format!("{}-{}", self.0, rng.random_string(8)))
     }
 
     fn as_str(&self) -> &str {
@@ -149,7 +145,8 @@ impl From<String> for FontId {
 #[derive(Debug, Default, PartialEq, Clone)]
 pub struct PdfFontMap {
     pub(crate) map: BTreeMap<FontId, ParsedFont>,
-    pub(crate) registered_builtin_fonts: HashSet<BuiltinFont>,
+    pub(crate) registered_builtin_fonts: BTreeSet<BuiltinFont>,
+    pub(crate) id_rng: IdRng,
 }
 
 impl ObjectMapType for PdfFontMap {
@@ -157,13 +154,17 @@ impl ObjectMapType for PdfFontMap {
     fn has_id(&self, id: &Self::IdType) -> bool {
         self.map.contains_key(id)
     }
+    fn id_rng(&self) -> &IdRng {
+        &self.id_rng
+    }
 }
 impl PdfFontMap {
     /// Creates an empty font map.
     pub fn new() -> Self {
         Self {
             map: BTreeMap::new(),
-            registered_builtin_fonts: HashSet::new(),
+            registered_builtin_fonts: BTreeSet::new(),
+            id_rng: IdRng::default(),
         }
     }
 

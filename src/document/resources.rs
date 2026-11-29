@@ -5,6 +5,8 @@ mod spot_color;
 mod xobject;
 use std::fmt::Debug;
 
+pub use crate::utils::random::IdRng;
+
 pub use font::*;
 pub use icc_profile::*;
 pub use layers::*;
@@ -70,12 +72,12 @@ impl PdfResources {
 /// A string identifier for a resource, used as its name in the PDF resource dictionary.
 pub trait IdType: Debug + Send + Sync {
     /// Creates a new random ID.
-    fn new_random() -> Self
+    fn new_random(rng: &IdRng) -> Self
     where
         Self: Sized;
 
     /// Appends a random suffix, used to make a requested ID unique.
-    fn add_random_suffix(self) -> Self
+    fn add_random_suffix(self, rng: &IdRng) -> Self
     where
         Self: Sized;
 
@@ -105,11 +107,12 @@ pub(crate) trait ObjectMapType {
     type IdType: IdType;
     /// Checks if the object map has the given id
     fn has_id(&self, id: &Self::IdType) -> bool;
+    fn id_rng(&self) -> &IdRng;
     /// Generates a new unique id for the object map
     fn new_id(&self) -> Self::IdType {
         let mut loop_count = 0;
         loop {
-            let id = Self::IdType::new_random();
+            let id = Self::IdType::new_random(self.id_rng());
             if !self.has_id(&id) {
                 break id;
             }
@@ -131,7 +134,7 @@ pub(crate) trait ObjectMapType {
             if !self.has_id(&id) {
                 break id;
             }
-            let id = id.clone().add_random_suffix();
+            let id = id.clone().add_random_suffix(self.id_rng());
             if !self.has_id(&id) {
                 break id;
             }

@@ -6,7 +6,7 @@ pub mod conformance;
 mod meta;
 mod resources;
 
-use std::{io::Write, mem};
+use std::{collections::BTreeMap, io::Write, mem};
 
 use crate::{
     TuxPdfError, TuxPdfResult,
@@ -14,7 +14,6 @@ use crate::{
     graphics::{OperationWriter, PdfObject, PdfObjectType},
     page::PdfPage,
 };
-use ahash::{HashMap, HashMapExt};
 pub use meta::*;
 pub use resources::*;
 use tux_pdf_low::{
@@ -67,6 +66,18 @@ impl PdfDocument {
             resources: PdfResources::default(),
             pages: Vec::new(),
         }
+    }
+    /// Makes generated resource IDs reproducible.
+    ///
+    /// Resource names (fonts, layers, `XObjects`, spot colors) are normally random. With a seed,
+    /// building the same document twice produces byte-identical output, which is useful for
+    /// snapshot tests. Call this before registering any resources.
+    pub fn set_deterministic_seed(&mut self, seed: u64) {
+        let resources = &self.resources;
+        resources.fonts.id_rng.seed(seed);
+        resources.xobjects.id_rng.seed(seed.wrapping_add(1));
+        resources.layers.id_rng.seed(seed.wrapping_add(2));
+        resources.spot_colors.id_rng.seed(seed.wrapping_add(3));
     }
     /// Shortcut for `&mut self.resources.fonts`, used to register fonts.
     pub fn font_map(&mut self) -> &mut PdfFontMap {
@@ -289,7 +300,7 @@ impl PdfDocument {
         tracing::info!(total, "Preparing emoji glyph rasterization");
 
         // Group by font_name to avoid repeated lookups
-        let mut by_font: ahash::HashMap<String, Vec<u16>> = ahash::HashMap::new();
+        let mut by_font: BTreeMap<String, Vec<u16>> = BTreeMap::new();
         for (font_name, glyph_id) in needed_glyphs {
             by_font.entry(font_name).or_default().push(glyph_id);
         }
@@ -402,8 +413,9 @@ pub(crate) struct WriterLayer {
     ocg_id: ObjectId,
     stream_id: ObjectId,
 }
+#[derive(Default)]
 pub(crate) struct DocumentWriter {
-    layers: HashMap<LayerId, WriterLayer>,
+    layers: BTreeMap<LayerId, WriterLayer>,
     fonts: Option<ObjectId>,
     xobjects: Option<ObjectId>,
     color_spaces: Option<ObjectId>,
@@ -415,23 +427,6 @@ pub(crate) struct DocumentWriter {
     info_dict: Option<ObjectId>,
     catalog_extras: Option<CatalogInfo>,
     document: PdfDocumentWriter,
-}
-impl Default for DocumentWriter {
-    fn default() -> Self {
-        Self {
-            layers: HashMap::new(),
-            fonts: None,
-            xobjects: None,
-            color_spaces: None,
-            document: PdfDocumentWriter::default(),
-            pages: Vec::new(),
-            pages_id: None,
-            info_dict: None,
-            uses_shared_resources: false,
-            resources_id: None,
-            catalog_extras: None,
-        }
-    }
 }
 impl DocumentWriter {
     pub fn fonts(&mut self, fonts: Dictionary) {

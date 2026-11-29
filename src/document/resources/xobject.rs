@@ -14,20 +14,16 @@ use crate::{
     },
 };
 
-use super::{IdType, ObjectMapType};
+use super::{IdRng, IdType, ObjectMapType};
 /// Identifies an [`XObject`] registered in an [`XObjectMap`].
 #[derive(Debug, PartialEq, Clone, Eq, PartialOrd, Ord)]
 pub struct XObjectId(pub(crate) String);
 impl IdType for XObjectId {
-    fn new_random() -> Self {
-        Self(crate::utils::random::random_character_string(32))
+    fn new_random(rng: &IdRng) -> Self {
+        Self(rng.random_string(32))
     }
-    fn add_random_suffix(self) -> Self {
-        Self(format!(
-            "{}{}",
-            self.0,
-            crate::utils::random::random_character_string(8)
-        ))
+    fn add_random_suffix(self, rng: &IdRng) -> Self {
+        Self(format!("{}{}", self.0, rng.random_string(8)))
     }
     fn as_str(&self) -> &str {
         &self.0
@@ -46,11 +42,12 @@ impl IdType for XObjectId {
 pub struct XObjectMap {
     /// `XObjects` keyed by ID.
     pub map: BTreeMap<XObjectId, XObject>,
+    pub(crate) id_rng: IdRng,
 }
 impl XObjectMap {
     /// Adds an `XObject` to the map and returns the id
     pub fn add_xobject(&mut self, xobject: XObject) -> XObjectId {
-        let id = XObjectId::new_random();
+        let id = self.new_id();
         self.map.insert(id.clone(), xobject);
         id
     }
@@ -134,6 +131,9 @@ impl ObjectMapType for XObjectMap {
 
     fn has_id(&self, id: &Self::IdType) -> bool {
         self.map.contains_key(id)
+    }
+    fn id_rng(&self) -> &IdRng {
+        &self.id_rng
     }
 }
 

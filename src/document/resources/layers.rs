@@ -9,13 +9,14 @@ use crate::{
     graphics::{LayerType, PdfObject},
 };
 
-use super::{IdType, ObjectMapType};
+use super::{IdRng, IdType, ObjectMapType};
 
 /// The layers (optional content groups) registered on a document.
 #[derive(Debug, PartialEq, Default, Clone)]
 pub struct PdfLayerMap {
     /// Layers keyed by ID.
     pub map: BTreeMap<LayerId, Layer>,
+    pub(crate) id_rng: IdRng,
 }
 impl PdfLayerMap {
     /// Returns the layer with this ID, if any.
@@ -33,7 +34,7 @@ impl PdfLayerMap {
 
     /// Creates an empty layer named `name` and returns its new random ID.
     pub fn create_layer(&mut self, name: &str) -> LayerId {
-        let id = LayerId::new_random();
+        let id = self.new_id();
         self.map.insert(id.clone(), Layer::new(name));
         id
     }
@@ -44,20 +45,19 @@ impl ObjectMapType for PdfLayerMap {
     fn has_id(&self, id: &Self::IdType) -> bool {
         self.map.contains_key(id)
     }
+    fn id_rng(&self) -> &IdRng {
+        &self.id_rng
+    }
 }
 /// Identifies a [`Layer`] registered in a [`PdfLayerMap`].
 #[derive(Debug, PartialEq, Clone, Eq, PartialOrd, Ord, Hash)]
 pub struct LayerId(pub(crate) String);
 impl IdType for LayerId {
-    fn new_random() -> Self {
-        Self(crate::utils::random::random_character_string(32))
+    fn new_random(rng: &IdRng) -> Self {
+        Self(rng.random_string(32))
     }
-    fn add_random_suffix(self) -> Self {
-        Self(format!(
-            "{}{}",
-            self.0,
-            crate::utils::random::random_character_string(8)
-        ))
+    fn add_random_suffix(self, rng: &IdRng) -> Self {
+        Self(format!("{}{}", self.0, rng.random_string(8)))
     }
     fn as_str(&self) -> &str {
         &self.0

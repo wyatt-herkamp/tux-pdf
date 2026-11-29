@@ -7,21 +7,17 @@ use tux_pdf_low::{
 
 use crate::graphics::color::Cmyk;
 
-use super::{IdType, ObjectMapType};
+use super::{IdRng, IdType, ObjectMapType};
 
 /// Identifies a spot color registered in a [`SpotColorMap`].
 #[derive(Debug, PartialEq, Clone, Eq, PartialOrd, Ord, Hash)]
 pub struct SpotColorId(pub(crate) String);
 impl IdType for SpotColorId {
-    fn new_random() -> Self {
-        Self(crate::utils::random::random_character_string(32))
+    fn new_random(rng: &IdRng) -> Self {
+        Self(rng.random_string(32))
     }
-    fn add_random_suffix(self) -> Self {
-        Self(format!(
-            "{}{}",
-            self.0,
-            crate::utils::random::random_character_string(8)
-        ))
+    fn add_random_suffix(self, rng: &IdRng) -> Self {
+        Self(format!("{}{}", self.0, rng.random_string(8)))
     }
     fn as_str(&self) -> &str {
         &self.0
@@ -79,6 +75,7 @@ impl SpotColorDefinition {
 pub struct SpotColorMap {
     /// Spot colors keyed by ID.
     pub map: BTreeMap<SpotColorId, SpotColorDefinition>,
+    pub(crate) id_rng: IdRng,
 }
 impl SpotColorMap {
     /// Registers a spot color and returns its ID.
@@ -109,5 +106,8 @@ impl ObjectMapType for SpotColorMap {
 
     fn has_id(&self, id: &Self::IdType) -> bool {
         self.map.contains_key(id)
+    }
+    fn id_rng(&self) -> &IdRng {
+        &self.id_rng
     }
 }

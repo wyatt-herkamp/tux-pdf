@@ -127,11 +127,18 @@ pub mod prelude {
 pub(crate) mod tests {
     use crate::document::PdfDocument;
 
-    pub fn create_test_document(name: &str) -> crate::document::PdfDocument {
-        let mut doc = crate::document::PdfDocument::new(name);
+    pub fn set_metadata_for_test(doc: &mut PdfDocument) {
         doc.metadata.info.author = Some("tux-pdf tests".to_string());
         doc.metadata.info.creator = Some("tux-pdf tests".to_string());
-        doc.metadata.info.creation_date = Some(jiff::ZonedDateTime::now());
+        doc.metadata.info.creation_date = Some(test_creation_date());
+        if let Some(seed) = test_seed() {
+            doc.set_deterministic_seed(seed);
+        }
+    }
+
+    pub fn create_test_document(name: &str) -> PdfDocument {
+        let mut doc = PdfDocument::new(name);
+        set_metadata_for_test(&mut doc);
         doc
     }
 

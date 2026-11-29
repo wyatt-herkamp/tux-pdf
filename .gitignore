@@ -1,3 +1,6 @@
 /target
 tests/output
 .vscode/
+flamegraph.svg
+perf.data
+perf.data.old

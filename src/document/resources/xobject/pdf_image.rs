@@ -12,14 +12,13 @@ use tux_pdf_low::{
     dictionary,
     types::{Object, ObjectId, Stream},
 };
-use utils::pull_alpha_out_of_rgb;
+use utils::{split_alpha, u16_samples_to_big_endian};
 pub mod jpeg;
 mod utils;
 use crate::{
     TuxPdfError,
     graphics::{
         color::{ColorBits, ColorSpace},
-        primitives::ctm::CurTransMat,
         size::Size,
     },
     units::Px,
@@ -44,8 +43,11 @@ impl PdfXObjectImage {
     where
         T: ImageDecoder,
     {
-        let dim = image.dimensions();
         let color_type = image.color_type();
+        if matches!(color_type, ColorType::Rgb32F | ColorType::Rgba32F) {
+            return Self::load_from_dynamic_image(DynamicImage::from_decoder(image)?);
+        }
+        let dim = image.dimensions();
         let num_image_bytes = image.total_bytes();
 
         let mut image_data = vec![0; num_image_bytes as usize];
@@ -64,10 +66,9 @@ impl PdfXObjectImage {
             3 => ColorSpace::Rgb,
             _ => ColorSpace::Cmyk,
         };
-        let bits_per_component = match info.bits_per_component {
-            16 => ColorBits::Bit16,
-            _ => ColorBits::Bit8,
-        };
+        if info.bits_per_component != 8 {
+            return Err(jpeg::JpegHeaderError::UnsupportedBitDepth(info.bits_per_component).into());
+        }
         Ok(PdfXObjectImage {
             image: PdfXObjectImageData {
                 size: Size {
@@ -75,12 +76,11 @@ impl PdfXObjectImage {
                     height: Px(info.height as i64),
                 },
                 color_space,
-                bits_per_component,
+                bits_per_component: ColorBits::Bit8,
                 interpolate: true,
                 image_data: data,
                 image_filter: Some(ImageFilter::DCT),
                 smask: None,
-                clipping_bbox: None,
                 invert_cmyk: info.components == 4 && info.adobe,
             },
             mask: None,
@@ -88,9 +88,16 @@ impl PdfXObjectImage {
     }
     /// Load an image from a dynamic image
     ///
+    /// Floating point images are converted to 16-bit, since PDF has no float samples.
+    ///
     /// # Errors
     /// Returns an error if the image's color type is not supported.
     pub fn load_from_dynamic_image(image: DynamicImage) -> Result<Self, TuxPdfError> {
+        let image = match image {
+            DynamicImage::ImageRgb32F(_) => DynamicImage::ImageRgb16(image.to_rgb16()),
+            DynamicImage::ImageRgba32F(_) => DynamicImage::ImageRgba16(image.to_rgba16()),
+            other => other,
+        };
         let color_type = image.color();
         let (width, height) = image.dimensions();
         let image_data = image.into_bytes();
@@ -116,9 +123,6 @@ pub struct PdfXObjectImageData {
     pub image_filter: Option<ImageFilter>,
     /// `SoftMask` for transparency, if `None` assumes no transparency. See page 444 of the adope pdf 1.4 reference
     pub smask: Option<ObjectId>,
-    /// Required bounds to clip the image, in unit space
-    /// Default value: Identity matrix (`[1 0 0 1 0 0]`) - used when value is `None`
-    pub clipping_bbox: Option<CurTransMat>,
     /// Adobe CMYK JPEGs store inverted channel values and need a `/Decode [1 0 1 0 1 0 1 0]` array.
     pub invert_cmyk: bool,
 }
@@ -133,28 +137,37 @@ impl std::fmt::Debug for PdfXObjectImageData {
             .field("image_data", &self.image_data.len())
             .field("image_filter", &self.image_filter)
             .field("smask", &self.smask)
-            .field("clipping_bbox", &self.clipping_bbox)
             .field("invert_cmyk", &self.invert_cmyk)
             .finish()
     }
 }
 impl PdfXObjectImageData {
     /// Internal function to process image data
+    ///
+    /// `image_data` is in the layout the `image` crate produces: interleaved channels with
+    /// native-endian 16-bit samples.
     #[doc(hidden)]
     pub fn process_image(
         color_type: ColorType,
-        image_data: Vec<u8>,
+        mut image_data: Vec<u8>,
         dim: (u32, u32),
     ) -> Result<(PdfXObjectImageData, Option<PdfXObjectImageData>), TuxPdfError> {
-        let (color_type, image_data, smask_data) = match color_type {
-            ColorType::Rgba8 => {
-                let (rgb, alpha) = pull_alpha_out_of_rgb(image_data);
-                (ColorType::Rgb8, rgb, Some(alpha))
-            }
-            _ => (color_type, image_data, None),
-        };
         let color_bits = ColorBits::try_from(color_type)?;
         let color_space = ColorSpace::try_from(color_type)?;
+        let bytes_per_sample = match color_bits {
+            ColorBits::Bit8 => 1,
+            ColorBits::Bit16 => 2,
+        };
+        if bytes_per_sample == 2 {
+            u16_samples_to_big_endian(&mut image_data);
+        }
+        let (image_data, smask_data) = if color_type.has_alpha() {
+            let channels = color_type.channel_count() as usize;
+            let (color, alpha) = split_alpha(&image_data, channels, bytes_per_sample);
+            (color, Some(alpha))
+        } else {
+            (image_data, None)
+        };
         let size = Size {
             width: Px(dim.0 as i64),
             height: Px(dim.1 as i64),
@@ -166,18 +179,16 @@ impl PdfXObjectImageData {
             image_data,
             interpolate: true,
             image_filter: None,
-            clipping_bbox: None,
             smask: None,
             invert_cmyk: false,
         };
         let img_mask = smask_data.map(|smask| PdfXObjectImageData {
             size,
             color_space: ColorSpace::Greyscale,
-            bits_per_component: ColorBits::Bit8,
+            bits_per_component: color_bits,
             interpolate: false,
             image_data: smask,
             image_filter: None,
-            clipping_bbox: None,
             smask: None,
             invert_cmyk: false,
         });
@@ -193,8 +204,6 @@ impl PdfXObjectImageData {
             return Err(TuxPdfError::EmptyImageData);
         }
         let color_space: Object = self.color_space.into();
-        let bbox: Vec<Object> = self.clipping_bbox.unwrap_or(CurTransMat::Identity).into();
-        let bbox: Object = Object::Array(bbox);
 
         let mut dictionary = dictionary! {
             "Type" => Object::name("XObject"),
@@ -203,8 +212,7 @@ impl PdfXObjectImageData {
             "Height" => self.size.height,
             "ColorSpace" => color_space,
             "BitsPerComponent" => self.bits_per_component as i64,
-            "Interpolate" => self.interpolate,
-            "BBox" => bbox
+            "Interpolate" => self.interpolate
         };
         if let Some(smask) = self.smask {
             dictionary.set("SMask", Object::Reference(smask));
@@ -287,5 +295,119 @@ impl ImageFilter {
             ImageFilter::DCT => "DCTDecode",
             ImageFilter::JPX => "JPXDecode",
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use image::{ImageBuffer, Luma, LumaA, Rgb, Rgba};
+
+    use super::*;
+
+    fn stream_of(image: PdfXObjectImageData) -> Stream {
+        image.into_stream().unwrap()
+    }
+
+    fn assert_color_space(stream: &Stream, expected: &str) {
+        assert_eq!(
+            stream.dictionary.get("ColorSpace"),
+            Some(&Object::name(expected))
+        );
+    }
+
+    #[test]
+    fn no_bbox_on_images() {
+        let image = DynamicImage::ImageRgb8(ImageBuffer::from_pixel(2, 2, Rgb([1, 2, 3])));
+        let pdf_image = PdfXObjectImage::load_from_dynamic_image(image).unwrap();
+        assert!(pdf_image.mask.is_none());
+        let stream = stream_of(pdf_image.image);
+        assert!(stream.dictionary.get("BBox").is_none());
+        assert_color_space(&stream, "DeviceRGB");
+    }
+
+    #[test]
+    fn luma_alpha_8_splits_mask() {
+        let image = DynamicImage::ImageLumaA8(ImageBuffer::from_pixel(2, 1, LumaA([10, 200])));
+        let PdfXObjectImage { image, mask } =
+            PdfXObjectImage::load_from_dynamic_image(image).unwrap();
+        let mask = mask.expect("alpha becomes a soft mask");
+        assert_eq!(image.color_space, ColorSpace::Greyscale);
+        assert_eq!(image.image_data, [10, 10]);
+        assert_eq!(mask.image_data, [200, 200]);
+        assert_color_space(&stream_of(image), "DeviceGray");
+    }
+
+    #[test]
+    fn luma_16_is_big_endian() {
+        let image = DynamicImage::ImageLuma16(ImageBuffer::from_pixel(1, 1, Luma([0x1234])));
+        let pdf_image = PdfXObjectImage::load_from_dynamic_image(image).unwrap();
+        assert_eq!(pdf_image.image.bits_per_component, ColorBits::Bit16);
+        assert_eq!(pdf_image.image.image_data, [0x12, 0x34]);
+    }
+
+    #[test]
+    fn luma_alpha_16_splits_mask() {
+        let image =
+            DynamicImage::ImageLumaA16(ImageBuffer::from_pixel(1, 1, LumaA([0x1234, 0xABCD])));
+        let PdfXObjectImage { image, mask } =
+            PdfXObjectImage::load_from_dynamic_image(image).unwrap();
+        let mask = mask.unwrap();
+        assert_eq!(image.image_data, [0x12, 0x34]);
+        assert_eq!(mask.image_data, [0xAB, 0xCD]);
+        assert_eq!(mask.bits_per_component, ColorBits::Bit16);
+    }
+
+    #[test]
+    fn rgba_8_splits_mask() {
+        let image = DynamicImage::ImageRgba8(ImageBuffer::from_pixel(1, 1, Rgba([1, 2, 3, 4])));
+        let PdfXObjectImage { image, mask } =
+            PdfXObjectImage::load_from_dynamic_image(image).unwrap();
+        assert_eq!(image.image_data, [1, 2, 3]);
+        assert_eq!(mask.unwrap().image_data, [4]);
+    }
+
+    #[test]
+    fn rgba_16_splits_mask() {
+        let image = DynamicImage::ImageRgba16(ImageBuffer::from_pixel(
+            1,
+            1,
+            Rgba([0x0102, 0x0304, 0x0506, 0x0708]),
+        ));
+        let PdfXObjectImage { image, mask } =
+            PdfXObjectImage::load_from_dynamic_image(image).unwrap();
+        assert_eq!(image.image_data, [1, 2, 3, 4, 5, 6]);
+        assert_eq!(mask.unwrap().image_data, [7, 8]);
+        assert_color_space(&stream_of(image), "DeviceRGB");
+    }
+
+    #[test]
+    fn rgb_f32_converts_to_16_bit() {
+        let image = DynamicImage::ImageRgb32F(ImageBuffer::from_pixel(1, 1, Rgb([1.0, 0.0, 1.0])));
+        let pdf_image = PdfXObjectImage::load_from_dynamic_image(image).unwrap();
+        assert_eq!(pdf_image.image.bits_per_component, ColorBits::Bit16);
+        assert_eq!(pdf_image.image.image_data, [0xFF, 0xFF, 0, 0, 0xFF, 0xFF]);
+        assert!(pdf_image.mask.is_none());
+    }
+
+    #[test]
+    fn rgba_f32_converts_to_16_bit_with_mask() {
+        let image =
+            DynamicImage::ImageRgba32F(ImageBuffer::from_pixel(1, 1, Rgba([0.0, 0.0, 0.0, 1.0])));
+        let pdf_image = PdfXObjectImage::load_from_dynamic_image(image).unwrap();
+        assert_eq!(pdf_image.mask.unwrap().image_data, [0xFF, 0xFF]);
+    }
+
+    #[test]
+    fn rejects_12_bit_jpeg() {
+        let data: Vec<u8> = vec![
+            0xFF, 0xD8, 0xFF, 0xC1, 0x00, 0x0B, 0x0C, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11,
+            0x00,
+        ];
+        assert!(matches!(
+            PdfXObjectImage::from_jpeg_bytes(data),
+            Err(TuxPdfError::JpegHeaderError(
+                jpeg::JpegHeaderError::UnsupportedBitDepth(12)
+            ))
+        ));
     }
 }

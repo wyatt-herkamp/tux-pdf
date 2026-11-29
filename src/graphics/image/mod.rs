@@ -235,3 +235,48 @@ impl PdfImage {
         transforms
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::XObjectId;
+
+    const ONE_INCH: Size<Px> = Size {
+        width: Px(300),
+        height: Px(300),
+    };
+
+    fn combined(image: &PdfImage) -> [f32; 6] {
+        let matrix: CurTransMat = image.transforms(ONE_INCH).into_iter().product();
+        matrix.into()
+    }
+
+    fn assert_matrix_eq(actual: [f32; 6], expected: [f32; 6]) {
+        for (a, e) in actual.iter().zip(expected) {
+            assert!((a - e).abs() < 1e-3, "{actual:?} != {expected:?}");
+        }
+    }
+
+    #[test]
+    fn scale_then_position() {
+        let image = PdfImage::new(XObjectId("img".into()))
+            .with_position(PdfPosition::new(Pt(10.0), Pt(20.0)))
+            .with_scale(2.0, 0.5);
+        assert_matrix_eq(combined(&image), [144.0, 0.0, 0.0, 36.0, 10.0, 20.0]);
+    }
+
+    #[test]
+    fn rotate_around_center() {
+        let image = PdfImage::new(XObjectId("img".into())).with_transform(ImageTransform {
+            position: PdfPosition::new(Pt(10.0), Pt(20.0)),
+            rotate: Some(ImageRotation {
+                angle_ccw_degrees: 90.0,
+                rotation_center_x: Px(150),
+                rotation_center_y: Px(150),
+            }),
+            ..Default::default()
+        });
+        // The 72pt square turns in place, so its origin lands on the bottom-right corner.
+        assert_matrix_eq(combined(&image), [0.0, 72.0, -72.0, 0.0, 82.0, 20.0]);
+    }
+}

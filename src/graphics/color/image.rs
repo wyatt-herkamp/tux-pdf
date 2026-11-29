@@ -5,14 +5,13 @@ use tux_pdf_low::types::Object;
 use crate::{TuxPdfError, utils::strum_into_name};
 
 /// The color space of an image `XObject`, written as the image's `/ColorSpace` name.
+///
+/// Alpha is never part of the color space. It is split out into a separate soft mask image.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Display)]
 pub enum ColorSpace {
     /// `DeviceRGB`: three components per pixel.
     #[strum(serialize = "DeviceRGB")]
     Rgb,
-    /// RGB with an alpha channel, written as `DeviceN`.
-    #[strum(serialize = "DeviceN")]
-    Rgba,
     /// `Indexed`: each pixel is an index into a color palette.
     #[strum(serialize = "Indexed")]
     Palette,
@@ -22,21 +21,17 @@ pub enum ColorSpace {
     /// `DeviceGray`: one component per pixel.
     #[strum(serialize = "DeviceGray")]
     Greyscale,
-    /// Greyscale with an alpha channel, written as `DeviceN`.
-    #[strum(serialize = "DeviceN")]
-    GreyscaleAlpha,
 }
 strum_into_name!(ColorSpace);
 
 impl TryFrom<ColorType> for ColorSpace {
     type Error = TuxPdfError;
 
+    /// Returns the color space of the color channels, ignoring any alpha channel.
     fn try_from(value: ColorType) -> Result<Self, Self::Error> {
         match value {
-            L8 | L16 => Ok(ColorSpace::Greyscale),
-            La8 | La16 => Ok(ColorSpace::GreyscaleAlpha),
-            Rgb8 | Rgb16 => Ok(ColorSpace::Rgb),
-            Rgba8 | Rgba16 => Ok(ColorSpace::Rgba),
+            L8 | L16 | La8 | La16 => Ok(ColorSpace::Greyscale),
+            Rgb8 | Rgb16 | Rgba8 | Rgba16 => Ok(ColorSpace::Rgb),
             _ => Err(TuxPdfError::UnsupportedImageColorType(value)),
         }
     }

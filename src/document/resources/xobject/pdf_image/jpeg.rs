@@ -27,6 +27,9 @@ pub enum JpegHeaderError {
     /// The frame has a component count other than 1, 3, or 4.
     #[error("Unsupported JPEG component count: {0}")]
     UnsupportedComponents(u8),
+    /// The frame uses a sample precision other than 8 bits, which `/DCTDecode` cannot embed.
+    #[error("Unsupported JPEG bit depth: {0}")]
+    UnsupportedBitDepth(u8),
 }
 
 /// Reads the size and color layout of a JPEG from its headers, without decoding the image.

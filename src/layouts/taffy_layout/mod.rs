@@ -5,7 +5,7 @@ use crate::{
     TuxPdfError,
     document::PdfDocument,
     graphics::{
-        GraphicItems, GraphicStyles, GraphicsGroup, HasPosition, LayerType, PdfPosition,
+        GraphicItems, GraphicStyle, GraphicsGroup, HasPosition, LayerType, PdfPosition,
         color::BLACK_RGB, shapes::OutlineRect, size::Size,
     },
     page::PdfPage,
@@ -235,11 +235,7 @@ impl PdfTaffyLayout {
         graphic_items.push(grid_outline.into());
         let graphics_items = GraphicsGroup {
             items: graphic_items,
-            styles: Some(GraphicStyles {
-                fill_color: Some(BLACK_RGB),
-                line_width: Some(1f32.pt()),
-                ..Default::default()
-            }),
+            style: Some(GraphicStyle::stroke(BLACK_RGB, 1f32.pt())),
             section_name: Some("LayoutOutline".to_string()),
         };
 
@@ -285,8 +281,8 @@ mod tests {
         .with_position(A4.top_left_point());
         grid.add_item(
             TextBlock::from("Hello World").with_style(TextStyle {
-                font_ref: roboto.clone(),
-                font_size: 48.0.into(),
+                font_ref: Some(roboto.clone()),
+                font_size: Some(48.0.into()),
                 ..Default::default()
             }),
             TaffyStyle {
@@ -298,8 +294,8 @@ mod tests {
 
         grid.add_item(
             TextBlock::from("My Grid Layout").with_style(TextStyle {
-                font_ref: roboto.clone(),
-                font_size: 12.0.into(),
+                font_ref: Some(roboto.clone()),
+                font_size: Some(12.0.into()),
                 ..Default::default()
             }),
             TaffyStyle {
@@ -312,8 +308,8 @@ mod tests {
 
         grid.add_item(
             TextBlock::from("This is a test").with_style(TextStyle {
-                font_ref: roboto.clone(),
-                font_size: 12.0.into(),
+                font_ref: Some(roboto.clone()),
+                font_size: Some(12.0.into()),
                 ..Default::default()
             }),
             TaffyStyle {
@@ -360,8 +356,8 @@ mod tests {
         );
         grid.add_item(
             TextBlock::from("Hello World").with_style(TextStyle {
-                font_ref: roboto.clone(),
-                font_size: 48.0.into(),
+                font_ref: Some(roboto.clone()),
+                font_size: Some(48.0.into()),
                 ..Default::default()
             }),
             TaffyStyle {
@@ -378,8 +374,8 @@ mod tests {
 
         grid.add_item(
             TextBlock::from("My FlexBox Layout").with_style(TextStyle {
-                font_ref: roboto.clone(),
-                font_size: 12.0.into(),
+                font_ref: Some(roboto.clone()),
+                font_size: Some(12.0.into()),
                 ..Default::default()
             }),
             TaffyStyle {
@@ -396,8 +392,8 @@ mod tests {
 
         grid.add_item(
             TextBlock::from("This is a test").with_style(TextStyle {
-                font_ref: roboto.clone(),
-                font_size: 12.0.into(),
+                font_ref: Some(roboto.clone()),
+                font_size: Some(12.0.into()),
                 ..Default::default()
             }),
             TaffyStyle {

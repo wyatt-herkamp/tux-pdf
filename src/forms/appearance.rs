@@ -144,14 +144,14 @@ impl AppearanceBuilder<'_> {
 
     fn fill_color(&self, ops: &mut OperationWriter, color: &Color) -> TuxPdfResult<()> {
         ColorWriter {
-            outline_color: None,
+            stroke_color: None,
             fill_color: Some(Cow::Borrowed(color)),
         }
         .write(self.resources, ops)
     }
     fn stroke_color(&self, ops: &mut OperationWriter, color: &Color) -> TuxPdfResult<()> {
         ColorWriter {
-            outline_color: Some(Cow::Borrowed(color)),
+            stroke_color: Some(Cow::Borrowed(color)),
             fill_color: None,
         }
         .write(self.resources, ops)
@@ -202,8 +202,8 @@ impl AppearanceBuilder<'_> {
         pressed: bool,
     ) -> TuxPdfResult<()> {
         let (w, h) = (widget.width(), widget.height());
-        let border = widget.effective_border_width();
-        let background = match (&widget.background_color, pressed) {
+        let border = widget.effective_stroke_width();
+        let background = match (&widget.fill_color, pressed) {
             (Some(color), false) => Some(color.clone()),
             (Some(color), true) => Some(darken(color)),
             (None, true) => Some(grey(0.75)),
@@ -221,12 +221,12 @@ impl AppearanceBuilder<'_> {
             }
             ops.push_empty_op(AppearanceOps::Fill);
         }
-        let Some(border_color) = widget.border_color.as_ref().filter(|_| border > 0.0) else {
+        let Some(stroke_color) = widget.stroke_color.as_ref().filter(|_| border > 0.0) else {
             return Ok(());
         };
         if round {
             ops.add_operation(AppearanceOps::LineWidth, vec![real(border)]);
-            self.stroke_color(ops, border_color)?;
+            self.stroke_color(ops, stroke_color)?;
             circle_path(ops, w / 2.0, h / 2.0, (w.min(h) - border) / 2.0);
             ops.push_empty_op(AppearanceOps::Stroke);
             return Ok(());
@@ -234,7 +234,7 @@ impl AppearanceBuilder<'_> {
         match widget.border_style {
             BorderStyle::Underline => {
                 ops.add_operation(AppearanceOps::LineWidth, vec![real(border)]);
-                self.stroke_color(ops, border_color)?;
+                self.stroke_color(ops, stroke_color)?;
                 ops.add_operation(AppearanceOps::MoveTo, vec![real(0.0), real(border / 2.0)]);
                 ops.add_operation(AppearanceOps::LineTo, vec![real(w), real(border / 2.0)]);
                 ops.push_empty_op(AppearanceOps::Stroke);
@@ -247,7 +247,7 @@ impl AppearanceBuilder<'_> {
                         vec![Object::Array(vec![Object::Integer(3)]), Object::Integer(0)],
                     );
                 }
-                self.stroke_color(ops, border_color)?;
+                self.stroke_color(ops, stroke_color)?;
                 ops.add_operation(
                     AppearanceOps::Rectangle,
                     vec![
@@ -276,15 +276,12 @@ impl AppearanceBuilder<'_> {
         pressed: bool,
     ) -> TuxPdfResult<()> {
         let (w, h) = (widget.width(), widget.height());
-        let b = widget.effective_border_width();
+        let b = widget.effective_stroke_width();
         let inset = style == BorderStyle::Inset || pressed;
         let (top_left, bottom_right) = if inset {
             (grey(0.5), grey(0.75))
         } else {
-            let shadow = widget
-                .background_color
-                .as_ref()
-                .map_or_else(|| grey(0.5), darken);
+            let shadow = widget.fill_color.as_ref().map_or_else(|| grey(0.5), darken);
             (grey(1.0), shadow)
         };
         let top_left_points = [
@@ -345,9 +342,9 @@ impl AppearanceBuilder<'_> {
         ops.push_empty_op(AppearanceOps::BeginText);
         ops.add_operation(
             AppearanceOps::Font,
-            vec![Object::name(style.font.id()), real(size)],
+            vec![Object::name(style.font_ref.id()), real(size)],
         );
-        self.fill_color(ops, &style.color)
+        self.fill_color(ops, &style.fill_color)
     }
 
     /// Size for single-line text: the configured size, or one that fits the height and then
@@ -364,7 +361,7 @@ impl AppearanceBuilder<'_> {
         let inset = widget.content_inset() + TEXT_PADDING;
         let mut size = ((widget.height() - 2.0 * inset) / LEADING).max(4.0);
         let available_width = widget.width() - 2.0 * inset;
-        let text_width = self.measure(&style.font, size, text)?;
+        let text_width = self.measure(&style.font_ref, size, text)?;
         if text_width > available_width && text_width > 0.0 {
             size = (size * available_width / text_width).max(4.0);
         }
@@ -381,10 +378,10 @@ impl AppearanceBuilder<'_> {
         Ok(match style.alignment {
             TextAlignment::Left => inset,
             TextAlignment::Center => {
-                (widget.width() - self.measure(&style.font, size, text)?) / 2.0
+                (widget.width() - self.measure(&style.font_ref, size, text)?) / 2.0
             }
             TextAlignment::Right => {
-                widget.width() - inset - self.measure(&style.font, size, text)?
+                widget.width() - inset - self.measure(&style.font_ref, size, text)?
             }
         })
     }
@@ -407,7 +404,7 @@ impl AppearanceBuilder<'_> {
         let x = self.aligned_x(style, widget, size, text)?;
         let y = Self::centered_baseline(0.0, widget.height(), size);
         self.begin_text(ops, style, size)?;
-        self.show_text(ops, &style.font, x, y, text)?;
+        self.show_text(ops, &style.font_ref, x, y, text)?;
         ops.push_empty_op(AppearanceOps::EndText);
         Ok(())
     }
@@ -479,7 +476,7 @@ impl AppearanceBuilder<'_> {
         } else {
             DEFAULT_AUTO_SIZE
         };
-        let lines = self.wrap_lines(&style.font, size, widget.width() - 2.0 * inset, text)?;
+        let lines = self.wrap_lines(&style.font_ref, size, widget.width() - 2.0 * inset, text)?;
         self.begin_text(ops, style, size)?;
         let mut baseline = widget.height() - inset - size * 0.9;
         for line in lines {
@@ -488,7 +485,7 @@ impl AppearanceBuilder<'_> {
             }
             if !line.is_empty() {
                 let x = self.aligned_x(style, widget, size, &line)?;
-                self.show_text(ops, &style.font, x, baseline, &line)?;
+                self.show_text(ops, &style.font_ref, x, baseline, &line)?;
             }
             baseline -= size * LEADING;
         }
@@ -522,9 +519,9 @@ impl AppearanceBuilder<'_> {
         let mut buffer = [0u8; 4];
         for (index, c) in text.chars().take(cells as usize).enumerate() {
             let c = c.encode_utf8(&mut buffer);
-            let char_width = self.measure(&style.font, size, c)?;
+            let char_width = self.measure(&style.font_ref, size, c)?;
             let x = index as f32 * cell_width + (cell_width - char_width) / 2.0;
-            self.show_text(ops, &style.font, x, y, c)?;
+            self.show_text(ops, &style.font_ref, x, y, c)?;
         }
         ops.push_empty_op(AppearanceOps::EndText);
         Ok(())
@@ -582,7 +579,7 @@ impl AppearanceBuilder<'_> {
             let row_bottom = top - (index + 1) as f32 * row_height;
             let x = self.aligned_x(style, widget, size, &choice.display)?;
             let y = Self::centered_baseline(row_bottom, row_bottom + row_height, size);
-            self.show_text(ops, &style.font, x, y, &choice.display)?;
+            self.show_text(ops, &style.font_ref, x, y, &choice.display)?;
         }
         ops.push_empty_op(AppearanceOps::EndText);
         Ok(())
@@ -598,7 +595,7 @@ impl AppearanceBuilder<'_> {
             let x = self.aligned_x(style, widget, size, &button.caption)?;
             let y = Self::centered_baseline(0.0, widget.height(), size);
             self.begin_text(&mut ops, style, size)?;
-            self.show_text(&mut ops, &style.font, x, y, &button.caption)?;
+            self.show_text(&mut ops, &style.font_ref, x, y, &button.caption)?;
             ops.push_empty_op(AppearanceOps::EndText);
         }
         self.finish(ops, widget)

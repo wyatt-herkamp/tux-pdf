@@ -6,12 +6,10 @@ pub use types::*;
 
 use crate::{
     graphics::{
-        GraphicItems, GraphicStyles, GraphicsGroup, PdfPosition,
-        primitives::StraightLine,
-        shapes::{OutlineRect, PaintedRect, RectangleStyleType},
-        size::Size,
+        GraphicItems, GraphicStyle, GraphicsGroup, PdfPosition, primitives::PaintMode,
+        shapes::PaintedRect, size::Size,
     },
-    utils::Merge,
+    utils::{IsEmpty, Merge},
 };
 mod types;
 /// Iterates over the rows of a [`TableLayout`], header row first.
@@ -67,7 +65,7 @@ impl Iterator for TableColumnPlacementIter<'_> {
 pub struct TableLayout {
     pub(crate) final_size: Size,
     pub(crate) start: PdfPosition,
-    pub(crate) styles: GridStyles,
+    pub(crate) style: GridStyle,
     pub(crate) rows: Vec<TableRow>,
     pub(crate) columns: Vec<GridColumn>,
 }
@@ -96,124 +94,90 @@ impl TableLayout {
         }
     }
     fn table_outline(&self) -> Option<GraphicItems> {
-        let outer_styles = self.styles.outer_styles.clone()?;
-        let styles: GraphicStyles = (&outer_styles).into();
-
-        if styles.fill_color.is_none() {
-            let position = PdfPosition {
-                x: self.start.x,
-                y: self.start.y - self.final_size.height,
-            };
-            debug!(?styles, "Table Outline");
-            let simple_lines: StraightLine = OutlineRect {
-                position,
-                size: self.final_size,
-            }
-            .into();
-
-            return Some(
-                GraphicsGroup {
-                    styles: Some(styles),
-                    items: vec![simple_lines.into()],
-                    ..Default::default()
-                }
-                .into(),
-            );
-        }
-        let paint_mode = outer_styles.paint_mode()?;
-
+        let style = self.style.outer.clone()?;
         let position = PdfPosition {
             x: self.start.x,
             y: self.start.y - self.final_size.height,
         };
-        debug!(?styles, ?position, "Table Solid");
-
-        let row_rect = PaintedRect {
+        // A style with only a width still draws the border in the current stroke color.
+        let paint_mode = style.paint_mode().unwrap_or(PaintMode::Stroke);
+        let outline = PaintedRect {
             position,
             size: self.final_size,
-            paint_mode,
+            paint_mode: Some(paint_mode),
+            style: Some(style),
             ..Default::default()
         };
-        debug!(?row_rect, "Rendering Table Outline");
-        Some(
-            GraphicsGroup {
-                styles: Some(styles),
-                items: vec![row_rect.into()],
-                ..Default::default()
-            }
-            .into(),
-        )
+        debug!(?outline, "Rendering Table Outline");
+        Some(outline.into())
     }
 
     fn rows(&self) -> Vec<GraphicItems> {
         let mut rows = Vec::new();
-        let row_styles = self.styles.row_styles.clone();
         for row in &self.rows {
-            let row_height = row.height;
-            let paint_mode = row
-                .styles
-                .as_ref()
-                .and_then(|s| s.paint_mode())
-                .unwrap_or_default();
-            let row_styles = match (&row_styles, &row.styles) {
-                (Some(row_styles), Some(cell_styles)) => {
-                    let mut row_styles = row_styles.clone();
-                    row_styles.merge(cell_styles.clone());
-                    row_styles
-                }
-                (Some(row_styles), None) => row_styles.clone(),
-                (None, Some(cell_styles)) => cell_styles.clone(),
+            let style = match (&self.style.row, &row.style) {
+                (Some(base), Some(row_style)) => base.merge_into_new(row_style),
+                (Some(style), None) | (None, Some(style)) => style.clone(),
                 (None, None) => continue,
             };
-            let position = PdfPosition {
-                x: self.start.x,
-                y: row.border_line_y,
-            };
-            let size = Size {
-                width: self.final_size.width,
-                height: row_height,
-            };
             let row_rect = PaintedRect {
-                position,
-                size,
-                paint_mode,
+                position: PdfPosition {
+                    x: self.start.x,
+                    y: row.border_line_y,
+                },
+                size: Size {
+                    width: self.final_size.width,
+                    height: row.height,
+                },
+                style: Some(style),
                 ..Default::default()
             };
             debug!(?row_rect, "Rendering Row");
-            rows.push(
-                GraphicsGroup {
-                    styles: Some(row_styles.into()),
-                    items: vec![row_rect.into()],
-                    ..Default::default()
-                }
-                .into(),
-            );
+            rows.push(row_rect.into());
         }
         rows
     }
 
-    fn cells(&self) -> Vec<GraphicItems> {
-        let Some(_cell_styles) = self.styles.cell_styles.clone() else {
-            return vec![];
-        };
-        let mut cells = Vec::new();
-        for row in &self.rows {
-            for column in &self.columns {
-                let cell_box_position = PdfPosition {
-                    x: column.x,
-                    y: row.border_line_y,
-                };
-                let cell_box_size = Size {
-                    width: column.width,
-                    height: row.height,
-                };
+    /// The style of one cell: the grid's cell style, then the column's, then the cell's own.
+    ///
+    /// The header row (row 0) only uses the grid's cell style.
+    fn cell_style(&self, row_index: usize, column_index: usize) -> Option<GraphicStyle> {
+        let mut style = self.style.cell.clone().unwrap_or_default();
+        if row_index > 0 {
+            style.merge_with_option(self.columns[column_index].cell_style.clone());
+            style.merge_with_option(
+                self.rows[row_index]
+                    .cell_styles
+                    .get(column_index)
+                    .cloned()
+                    .flatten(),
+            );
+        }
+        (!style.is_empty()).then_some(style)
+    }
 
-                let cell_box: OutlineRect = OutlineRect {
-                    position: cell_box_position,
-                    size: cell_box_size,
+    fn cells(&self) -> Vec<GraphicItems> {
+        let mut cells = Vec::new();
+        for (row_index, row) in self.rows.iter().enumerate() {
+            for (column_index, column) in self.columns.iter().enumerate() {
+                let Some(style) = self.cell_style(row_index, column_index) else {
+                    continue;
                 };
-                let cell_box: GraphicItems = cell_box.into();
-                cells.push(cell_box);
+                let paint_mode = style.paint_mode().unwrap_or(PaintMode::Stroke);
+                let cell = PaintedRect {
+                    position: PdfPosition {
+                        x: column.x,
+                        y: row.border_line_y,
+                    },
+                    size: Size {
+                        width: column.width,
+                        height: row.height,
+                    },
+                    paint_mode: Some(paint_mode),
+                    style: Some(style),
+                    ..Default::default()
+                };
+                cells.push(cell.into());
             }
         }
         cells
@@ -227,7 +191,7 @@ impl TableLayout {
         lines.extend(self.table_outline());
 
         GraphicsGroup {
-            styles: None,
+            style: None,
             items: lines,
             ..Default::default()
         }

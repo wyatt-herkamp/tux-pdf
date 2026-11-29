@@ -44,12 +44,12 @@ impl BorderStyle {
 pub struct WidgetStyle {
     /// The widget's position and size on the page, in page coordinates.
     pub rect: OutlineRect,
-    /// Border color. `None` draws no border.
-    pub border_color: Option<Color>,
-    /// Background color. `None` leaves the background transparent.
-    pub background_color: Option<Color>,
-    /// Border width.
-    pub border_width: Pt,
+    /// Border (stroke) color. `None` draws no border.
+    pub stroke_color: Option<Color>,
+    /// Background (fill) color. `None` leaves the background transparent.
+    pub fill_color: Option<Color>,
+    /// Border (stroke) width.
+    pub stroke_width: Pt,
     /// Border style.
     pub border_style: BorderStyle,
 }
@@ -58,30 +58,30 @@ impl WidgetStyle {
     pub fn new(rect: OutlineRect) -> Self {
         Self {
             rect,
-            border_color: Some(BLACK_RGB),
-            background_color: None,
-            border_width: 1f32.pt(),
+            stroke_color: Some(BLACK_RGB),
+            fill_color: None,
+            stroke_width: 1f32.pt(),
             border_style: BorderStyle::Solid,
         }
     }
     /// Sets the border color.
-    pub fn with_border_color(mut self, color: Color) -> Self {
-        self.border_color = Some(color);
+    pub fn with_stroke_color(mut self, color: Color) -> Self {
+        self.stroke_color = Some(color);
         self
     }
     /// Removes the border.
     pub fn without_border(mut self) -> Self {
-        self.border_color = None;
+        self.stroke_color = None;
         self
     }
     /// Sets the background color.
-    pub fn with_background_color(mut self, color: Color) -> Self {
-        self.background_color = Some(color);
+    pub fn with_fill_color(mut self, color: Color) -> Self {
+        self.fill_color = Some(color);
         self
     }
     /// Sets the border width.
-    pub fn with_border_width(mut self, width: Pt) -> Self {
-        self.border_width = width;
+    pub fn with_stroke_width(mut self, width: Pt) -> Self {
+        self.stroke_width = width;
         self
     }
     /// Sets the border style.
@@ -96,16 +96,16 @@ impl WidgetStyle {
         self.rect.size.height.0
     }
     /// Border width actually drawn: zero when there is no border color.
-    pub(crate) fn effective_border_width(&self) -> f32 {
-        if self.border_color.is_some() {
-            self.border_width.0.max(0.0)
+    pub(crate) fn effective_stroke_width(&self) -> f32 {
+        if self.stroke_color.is_some() {
+            self.stroke_width.0.max(0.0)
         } else {
             0.0
         }
     }
     /// Distance from the widget edge to its content.
     pub(crate) fn content_inset(&self) -> f32 {
-        let border = self.effective_border_width();
+        let border = self.effective_stroke_width();
         match self.border_style {
             BorderStyle::Beveled | BorderStyle::Inset => border * 2.0,
             _ => border,
@@ -113,7 +113,7 @@ impl WidgetStyle {
     }
     pub(crate) fn border_dictionary(&self) -> Dictionary {
         let mut border = dictionary! {
-            "W" => Object::Real(self.effective_border_width()),
+            "W" => Object::Real(self.effective_stroke_width()),
             "S" => Object::name(self.border_style.pdf_name())
         };
         if self.border_style == BorderStyle::Dashed {
@@ -124,10 +124,10 @@ impl WidgetStyle {
     /// The `/MK` dictionary, without a caption.
     pub(crate) fn appearance_characteristics(&self) -> Dictionary {
         let mut mk = Dictionary::new();
-        if let Some(components) = self.border_color.as_ref().and_then(color_components) {
+        if let Some(components) = self.stroke_color.as_ref().and_then(color_components) {
             mk.set("BC", Object::Array(components));
         }
-        if let Some(components) = self.background_color.as_ref().and_then(color_components) {
+        if let Some(components) = self.fill_color.as_ref().and_then(color_components) {
             mk.set("BG", Object::Array(components));
         }
         mk
@@ -165,20 +165,20 @@ impl TextAlignment {
 pub struct FieldTextStyle {
     /// The font. Built-in fonts are registered automatically when the document is saved;
     /// embedded fonts must be registered on the document.
-    pub font: FontRef,
+    pub font_ref: FontRef,
     /// Font size. Zero sizes the text to fit the field.
     pub font_size: Pt,
     /// Text color.
-    pub color: Color,
+    pub fill_color: Color,
     /// Horizontal alignment.
     pub alignment: TextAlignment,
 }
 impl Default for FieldTextStyle {
     fn default() -> Self {
         Self {
-            font: FontRef::Builtin(BuiltinFont::Helvetica),
+            font_ref: FontRef::Builtin(BuiltinFont::Helvetica),
             font_size: Pt(0.0),
-            color: BLACK_RGB,
+            fill_color: BLACK_RGB,
             alignment: TextAlignment::Left,
         }
     }

@@ -5,7 +5,7 @@ use test_utils::{destination_dir, init_logger};
 use tux_pdf::{
     document::{PdfDocument, PdfXObjectImage},
     graphics::{
-        GraphicStyles, GraphicsGroup, LayerType, LineDash, PdfPosition,
+        GraphicStyle, GraphicsGroup, LayerType, LineDash, PdfPosition,
         color::{Color, Rgb as PdfRgb},
         image::PdfImage,
         primitives::StraightLine,
@@ -58,10 +58,10 @@ fn jpeg_card_sheet() -> anyhow::Result<()> {
             )?;
         }
     }
-    let mut cuts = GraphicsGroup::new().with_styles(GraphicStyles {
-        line_width: Some(0.5.pt()),
-        dash: Some(LineDash::new(vec![Pt(4.0), Pt(2.0)], Pt(0.0))),
-        outline_color: Some(Color::Rgb(PdfRgb::new_no_profile(0.5, 0.5, 0.5))),
+    let mut cuts = GraphicsGroup::new().with_style(GraphicStyle {
+        stroke_width: Some(0.5.pt()),
+        stroke_dash: Some(LineDash::new(vec![Pt(4.0), Pt(2.0)], Pt(0.0))),
+        stroke_color: Some(Color::Rgb(PdfRgb::new_no_profile(0.5, 0.5, 0.5))),
         ..Default::default()
     });
     for i in 0..=3 {

@@ -3,7 +3,7 @@ use derive_more::derive::From;
 use crate::{TuxPdfError, document::PdfResources};
 
 use super::{
-    GraphicStyles, OperationKeys, OperationWriter, PdfObject, PdfObjectType,
+    GraphicStyle, OperationKeys, OperationWriter, PdfObject, PdfObjectType,
     primitives::{Line, StraightLine},
     shapes::{OutlineRect, PaintedRect},
 };
@@ -14,8 +14,8 @@ use super::{
 /// allowing them to share the same graphics state.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct GraphicsGroup {
-    /// Styles applied once at the start of the group and shared by every item.
-    pub styles: Option<GraphicStyles>,
+    /// Style applied once at the start of the group and shared by every item.
+    pub style: Option<GraphicStyle>,
     /// The items to draw, in order.
     pub items: Vec<GraphicItems>,
     /// If set, the group is wrapped in a marked-content section with this name.
@@ -28,7 +28,7 @@ where
 {
     fn from(group: Iter) -> Self {
         Self {
-            styles: None,
+            style: None,
             items: group.map(|item| item.into()).collect(),
             section_name: None,
         }
@@ -36,7 +36,7 @@ where
 }
 
 impl GraphicsGroup {
-    /// Creates an empty group with no styles.
+    /// Creates an empty group with no style.
     pub fn new() -> Self {
         Self::default()
     }
@@ -51,9 +51,9 @@ impl GraphicsGroup {
             self.add_item(item.into());
         }
     }
-    /// Sets the styles shared by every item in the group.
-    pub fn with_styles(mut self, styles: GraphicStyles) -> Self {
-        self.styles = Some(styles);
+    /// Sets the style shared by every item in the group.
+    pub fn with_style(mut self, style: GraphicStyle) -> Self {
+        self.style = Some(style);
         self
     }
     /// Appends one item.
@@ -77,8 +77,8 @@ impl PdfObjectType for GraphicsGroup {
             false
         };
         writer.add_operation(OperationKeys::SaveGraphicsState, vec![]);
-        if let Some(styles) = self.styles {
-            styles.write(resources, writer)?;
+        if let Some(style) = self.style {
+            style.write(resources, writer)?;
         }
         for item in self.items {
             writer.add_operation(OperationKeys::SaveGraphicsState, vec![]);

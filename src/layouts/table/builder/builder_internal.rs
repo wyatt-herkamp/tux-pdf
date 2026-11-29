@@ -2,7 +2,7 @@ use tracing::{debug, error, warn};
 
 use super::{TableLayout, types::*};
 use crate::{
-    graphics::{PdfPosition, size::Size},
+    graphics::{GraphicStyle, PdfPosition, size::Size},
     layouts::table::{TableError, TablePageRules},
     units::{Pt, UnitType},
 };
@@ -17,7 +17,7 @@ pub struct TableLayoutBuilder {
     current_x: Pt,
     start: PdfPosition,
     max_grid_size: Size,
-    styles: GridStyles,
+    style: GridStyle,
     rows: Vec<GridBuilderRow>,
     columns: Vec<GridBuilderColumn>,
 }
@@ -30,9 +30,9 @@ impl TableLayoutBuilder {
     ///   [`TableColumnMinWidth::AutoFill`].
     pub fn new(
         table_page_rules: &TablePageRules,
-        styles: GridStyles,
+        style: GridStyle,
         columns: Vec<NewTableColumn>,
-        header_row_styles: Option<GridStyleGroup>,
+        header_row_style: Option<GraphicStyle>,
     ) -> Result<Self, TableError> {
         let TablePageRules {
             page_size,
@@ -66,7 +66,7 @@ impl TableLayoutBuilder {
                 y: starting_y,
             },
             max_grid_size,
-            styles,
+            style,
             rows: Default::default(),
             columns: Default::default(),
         };
@@ -74,7 +74,7 @@ impl TableLayoutBuilder {
         if !builder.initialize_columns(columns)? {
             return Err(TableError::HeaderDoesNotFit);
         }
-        builder.rows[0].styles = header_row_styles;
+        builder.rows[0].style = header_row_style;
         debug!(?builder, "Columns initialized");
 
         Ok(builder)
@@ -99,6 +99,7 @@ impl TableLayoutBuilder {
             let NewTableColumn {
                 initial_size,
                 rules,
+                cell_style,
             } = column;
             if rules
                 .min_width
@@ -111,8 +112,8 @@ impl TableLayoutBuilder {
                 has_auto_fill = true;
             }
             let horizontal_padding = self
-                .styles
-                .cell_content_padding
+                .style
+                .cell_padding
                 .horizontal_value()
                 .unwrap_or_default();
             // Calculate the X position of the column
@@ -126,12 +127,13 @@ impl TableLayoutBuilder {
             let column = GridBuilderColumn {
                 width,
                 x,
-                rules: rules.clone(),
+                rules,
+                cell_style,
             };
             self.columns.push(column);
         }
 
-        self.next_row(&column_sizes, None)
+        self.next_row(&column_sizes, None, Vec::new())
     }
     /// Checks if any columns need to be recalculated
     ///
@@ -145,8 +147,8 @@ impl TableLayoutBuilder {
             });
         }
         let horizontal_padding = self
-            .styles
-            .cell_content_padding
+            .style
+            .cell_padding
             .horizontal_value()
             .unwrap_or_default();
         // Find a column where the new size is larger than the current size
@@ -169,8 +171,8 @@ impl TableLayoutBuilder {
             prev_column.x + prev_column.width
         };
         let horizontal_padding = self
-            .styles
-            .cell_content_padding
+            .style
+            .cell_padding
             .horizontal_value()
             .unwrap_or_default();
         for (table_column, size) in self
@@ -189,13 +191,16 @@ impl TableLayoutBuilder {
     ///
     /// If it would overflow the max height it will return false meaning a new page is needed
     ///
+    /// `cell_styles` holds an optional style per cell, in column order.
+    ///
     /// # Errors
     /// - [`TableError::GridBuilderColumnsNotInitialized`] if no columns have been set up.
     /// - [`TableError::ColumnValueMismatch`] if `column_sizes` has the wrong length.
     pub fn next_row(
         &mut self,
         column_sizes: &[Size],
-        style: Option<GridStyleGroup>,
+        style: Option<GraphicStyle>,
+        cell_styles: Vec<Option<GraphicStyle>>,
     ) -> Result<bool, TableError> {
         if self.columns.is_empty() {
             return Err(TableError::GridBuilderColumnsNotInitialized);
@@ -217,12 +222,8 @@ impl TableLayoutBuilder {
             warn!("No row height base");
             return Ok(false);
         };
-        let row_height = row_height_base
-            + self
-                .styles
-                .cell_content_padding
-                .vertical_value()
-                .unwrap_or_default();
+        let row_height =
+            row_height_base + self.style.cell_padding.vertical_value().unwrap_or_default();
 
         debug!(?row_height, "Next row");
         // Remember 0,0 is the bottom left corner so we subtract the row height
@@ -236,15 +237,11 @@ impl TableLayoutBuilder {
         self.recaclulate_columns(column_sizes)?;
 
         self.rows.push(GridBuilderRow {
-            y: self.current_y
-                + self
-                    .styles
-                    .cell_content_padding
-                    .vertical_value()
-                    .unwrap_or_default(),
+            y: self.current_y + self.style.cell_padding.vertical_value().unwrap_or_default(),
             content_start_y: self.current_y,
             height: row_height,
-            styles: style,
+            style,
+            cell_styles,
         });
         Ok(true)
     }
@@ -279,8 +276,8 @@ impl TableLayoutBuilder {
     fn recalculate_column_x_positions(&mut self) {
         let mut x = self.start.x;
         let horizontal_padding = self
-            .styles
-            .cell_content_padding
+            .style
+            .cell_padding
             .horizontal_value()
             .unwrap_or_default();
         for table_column in self.columns.iter_mut() {
@@ -343,18 +340,14 @@ impl TableLayoutBuilder {
         let final_size = Size::new(self.calculate_full_width(), self.calculate_full_height());
 
         let mut columns = Vec::with_capacity(self.columns.len());
-        let left_padding = self.styles.cell_content_padding.left.unwrap_or_default();
+        let left_padding = self.style.cell_padding.left.unwrap_or_default();
         let horizontal_padding = self
-            .styles
-            .cell_content_padding
+            .style
+            .cell_padding
             .horizontal_value()
             .unwrap_or_default();
-        let top_padding = self.styles.cell_content_padding.top.unwrap_or_default();
-        let vertical_padding = self
-            .styles
-            .cell_content_padding
-            .vertical_value()
-            .unwrap_or_default();
+        let top_padding = self.style.cell_padding.top.unwrap_or_default();
+        let vertical_padding = self.style.cell_padding.vertical_value().unwrap_or_default();
         for column in self.columns {
             let result = GridColumn {
                 width: column.width,
@@ -362,6 +355,7 @@ impl TableLayoutBuilder {
                 x: column.x - horizontal_padding,
                 content_x: column.x - left_padding,
                 border_line_x: column.x,
+                cell_style: column.cell_style,
             };
             columns.push(result);
         }
@@ -372,14 +366,15 @@ impl TableLayoutBuilder {
                 content_y: row.content_start_y + top_padding,
                 border_line_y: row.y - vertical_padding,
                 height: row.height,
-                styles: row.styles,
+                style: row.style,
+                cell_styles: row.cell_styles,
             })
             .collect();
 
         TableLayout {
             final_size,
             start: self.start,
-            styles: self.styles,
+            style: self.style,
             rows,
             columns,
         }

@@ -162,9 +162,9 @@ impl FormField {
     /// Fonts the field's text uses. Check marks always use `ZapfDingbats` and are not listed.
     pub(crate) fn font(&self) -> Option<&FontRef> {
         match self {
-            FormField::Text(field) => Some(&field.text_style.font),
-            FormField::Choice(field) => Some(&field.text_style.font),
-            FormField::PushButton(field) => Some(&field.text_style.font),
+            FormField::Text(field) => Some(&field.text_style.font_ref),
+            FormField::Choice(field) => Some(&field.text_style.font_ref),
+            FormField::PushButton(field) => Some(&field.text_style.font_ref),
             FormField::CheckBox(_) | FormField::RadioGroup(_) => None,
         }
     }

@@ -1,10 +1,10 @@
-use std::{borrow::Cow, mem};
+use std::mem;
 
 use crate::{
     TuxPdfError,
     document::PdfDocument,
     graphics::{
-        LayerType, Margin, TextBlock, TextStyle,
+        LayerType, Margin, TextBlock,
         size::{RenderSize, Size},
     },
     page::{PdfPage, page_sizes::A4},
@@ -14,12 +14,12 @@ use crate::{
 /// The grid layout engine behind [`Table`], plus column and border styling types.
 pub mod builder;
 mod style;
-use builder::{GridStyleGroup, TableColumnMaxWidth, TableLayout};
+use builder::{TableColumnMaxWidth, TableLayout};
 pub use style::*;
 mod rows;
 
 use crate::layouts::table::builder::{
-    GridColumnRules, GridStyles, NewTableColumn, TableLayoutBuilder,
+    GridColumnRules, GridStyle, NewTableColumn, TableLayoutBuilder,
 };
 pub use rows::*;
 use thiserror::Error;
@@ -101,7 +101,7 @@ pub fn no_new_page_allowed(_: &mut PdfDocument) -> Result<(TablePageRules, PdfPa
 /// use tux_pdf::{
 ///     document::{BuiltinFont, PdfDocument},
 ///     graphics::TextStyle,
-///     layouts::table::{Column, Row, Table, TablePageRules, TableStyles},
+///     layouts::table::{Column, Row, Table, TablePageRules, TableStyle},
 ///     page::{PdfPage, page_sizes::A4},
 ///     units::UnitType,
 /// };
@@ -113,12 +113,8 @@ pub fn no_new_page_allowed(_: &mut PdfDocument) -> Result<(TablePageRules, PdfPa
 /// let table = Table {
 ///     columns: vec![Column::from("Order"), Column::from("Customer")],
 ///     rows: vec![Row::from(vec!["1001", "Alice"])],
-///     styles: TableStyles {
-///         text_styles: TextStyle {
-///             font_ref,
-///             font_size: 12.0.pt(),
-///             ..Default::default()
-///         },
+///     style: TableStyle {
+///         text: TextStyle::default().with_font(font_ref).with_font_size(12.0.pt()),
 ///         ..Default::default()
 ///     },
 ///     ..Default::default()
@@ -139,7 +135,7 @@ pub struct Table {
     /// Body rows. Each row must have one value per column.
     pub rows: Vec<Row>,
     /// Styling for the whole table.
-    pub styles: TableStyles,
+    pub style: TableStyle,
     /// Supplies extra pages when the rows overflow. Defaults to [`no_new_page_allowed`].
     pub new_page: NewPageFn,
 }
@@ -148,7 +144,7 @@ impl Default for Table {
         Self {
             columns: Default::default(),
             rows: Default::default(),
-            styles: Default::default(),
+            style: Default::default(),
             new_page: no_new_page_allowed,
         }
     }
@@ -189,34 +185,23 @@ impl Table {
         Ok(())
     }
 
-    fn header_text_styles(&self) -> Cow<'_, TextStyle> {
-        if let Some(header_text_style) = self
-            .styles
-            .header_styles
-            .as_ref()
-            .and_then(|style| style.text_style.as_ref())
-        {
-            header_text_style.merge_with_full(&self.styles.text_styles)
-        } else {
-            Cow::Borrowed(&self.styles.text_styles)
-        }
-    }
     fn size_of_header_columns(
         &self,
         document: &mut PdfDocument,
     ) -> Result<Vec<NewTableColumn>, TuxPdfError> {
-        let style = self.header_text_styles();
+        let style = self.style.header_text();
         self.columns
             .iter()
             .map(|column| {
-                let size = column.header.render_size(document, style.as_ref())?;
+                let size = column.header.render_size(document, &style)?;
                 let rules = GridColumnRules {
-                    min_width: column.styles.as_ref().and_then(|s| s.min_width),
-                    max_width: column.styles.as_ref().and_then(|s| s.max_width),
+                    min_width: column.style.as_ref().and_then(|s| s.min_width),
+                    max_width: column.style.as_ref().and_then(|s| s.max_width),
                 };
                 Ok(NewTableColumn {
                     initial_size: size,
                     rules,
+                    cell_style: column.style.as_ref().and_then(|s| s.cell.clone()),
                 })
             })
             .collect()
@@ -226,10 +211,10 @@ impl Table {
         document: &mut PdfDocument,
         available_size: Size,
     ) -> Result<(), TuxPdfError> {
-        let header_text_styles: TextStyle = self.header_text_styles().into_owned();
+        let header_text_style = self.style.header_text();
 
         for (column_index, column) in self.columns.iter_mut().enumerate() {
-            if let Some(max_width) = column.styles.as_ref().and_then(|s| s.max_width) {
+            if let Some(max_width) = column.style.as_ref().and_then(|s| s.max_width) {
                 let max_width = match max_width {
                     TableColumnMaxWidth::Fixed(pt) => pt,
                     TableColumnMaxWidth::Percentage(percentage) => {
@@ -238,14 +223,14 @@ impl Table {
                 };
                 column
                     .header
-                    .apply_max_width(max_width, document, &header_text_styles)?;
+                    .apply_max_width(max_width, document, &header_text_style)?;
 
                 for row in self.rows.iter_mut() {
                     let value = row.values.get_mut(column_index).unwrap();
                     #[allow(clippy::single_match)]
                     match &mut value.value {
                         TableValue::Text(text) => {
-                            text.apply_max_width(max_width, document, &self.styles.text_styles)?;
+                            text.apply_max_width(max_width, document, &self.style.text)?;
                         }
                         _ => {}
                     }
@@ -261,26 +246,21 @@ impl Table {
     ) -> Result<Vec<InternalTablePage>, TuxPdfError> {
         let mut pages = Vec::with_capacity(1);
         let mut page = first_page.1;
-        let header_row_as_column_group: Option<GridStyleGroup> =
-            self.styles.header_styles.as_ref().map(|s| s.into());
-        let header_row_styles = self
-            .styles
-            .row_styles
-            .merge_with_option_into_new(header_row_as_column_group);
-        let grid_styles = GridStyles {
-            cell_content_padding: self.styles.cell_content_padding,
-            outer_styles: self.styles.outer_styles.clone(),
-            row_styles: None,
-            cell_styles: self.styles.cell_styles.clone(),
+        let header_row_style = self.style.header_row();
+        let grid_style = GridStyle {
+            cell_padding: self.style.cell_padding,
+            outer: self.style.outer.clone(),
+            row: None,
+            cell: self.style.cell.clone(),
         };
         // Initialize the first grid builder
         let column_sizes = self.size_of_header_columns(document)?;
 
         let mut grid_builder = TableLayoutBuilder::new(
             &first_page.0,
-            grid_styles.clone(),
+            grid_style.clone(),
             column_sizes,
-            Some(header_row_styles.clone()),
+            Some(header_row_style.clone()),
         )?;
 
         self.prepare_content(document, grid_builder.available_size())?;
@@ -288,15 +268,20 @@ impl Table {
         let mut rows = Vec::with_capacity(5);
 
         for row in mem::take(&mut self.rows).into_iter() {
-            let column_sizes = row.calculate_sizes(document, &self.styles.text_styles)?;
-            let grid_styling: GridStyleGroup = self
-                .styles
-                .row_styles
-                .merge_with_option_into_new(row.grid_row_styles());
+            let column_sizes = row.calculate_sizes(document, &self.style.text)?;
+            let row_style = self
+                .style
+                .row
+                .merge_with_option_into_new(row.style.as_ref().map(|style| style.graphic.clone()));
+            let cell_styles = row.cell_styles();
 
-            debug!(?grid_styling, "Row Styling");
+            debug!(?row_style, "Row Styling");
 
-            if !grid_builder.next_row(&column_sizes, Some(grid_styling.clone()))? {
+            if !grid_builder.next_row(
+                &column_sizes,
+                Some(row_style.clone()),
+                cell_styles.clone(),
+            )? {
                 pages.push(InternalTablePage {
                     page,
                     rows: mem::take(&mut rows),
@@ -308,11 +293,11 @@ impl Table {
 
                 grid_builder = TableLayoutBuilder::new(
                     &page_rules,
-                    grid_styles.clone(),
+                    grid_style.clone(),
                     header_column_sizes,
-                    Some(header_row_styles.clone()),
+                    Some(header_row_style.clone()),
                 )?;
-                grid_builder.next_row(&column_sizes, Some(grid_styling))?;
+                grid_builder.next_row(&column_sizes, Some(row_style), cell_styles)?;
                 page = new_page;
             }
             rows.push(row);
@@ -333,7 +318,7 @@ impl Table {
     /// - [`TableError::HeaderDoesNotFit`] or [`TableError::RowTooWide`] if content does not fit.
     /// - Whatever [`new_page`](Self::new_page) returns, such as
     ///   [`TableError::NoNewPageAllowed`] from the default.
-    /// - An error if a font in the table styles is not registered on `document`.
+    /// - An error if a font in the table style is not registered on `document`.
     ///
     /// # Panics
     /// Panics if a row has fewer values than there are columns with a `max_width`. This
@@ -361,7 +346,7 @@ impl Table {
             {
                 // Render head row
                 let header_row_locations = row_iter.next().unwrap();
-                let header_styles = self.header_text_styles();
+                let header_style = self.style.header_text();
 
                 for text in
                     self.columns
@@ -370,7 +355,8 @@ impl Table {
                         .map(|(column, location)| TextBlock {
                             content: column.header.clone(),
                             position: location,
-                            style: header_styles.clone().into_owned(),
+                            style: header_style.clone(),
+                            layout: Default::default(),
                             draw_as_lines: false,
                         })
                 {
@@ -378,13 +364,10 @@ impl Table {
                 }
             }
             for (row, locations) in rows.into_iter().zip(row_iter) {
-                let row_text_style = if let Some(styles) = row.styles.and_then(|s| s.text_style) {
-                    styles
-                        .merge_with_full(&self.styles.text_styles)
-                        .into_owned()
-                } else {
-                    self.styles.text_styles.clone()
-                };
+                let row_text_style = self
+                    .style
+                    .text
+                    .merge_with_option_into_new(row.style.and_then(|s| s.text));
                 for (column, location) in row.values.into_iter().zip(locations) {
                     #[allow(clippy::single_match)]
                     match column.value {
@@ -393,6 +376,7 @@ impl Table {
                                 content: value,
                                 position: location,
                                 style: row_text_style.clone(),
+                                layout: Default::default(),
                                 draw_as_lines: false,
                             };
                             page.add_to_layer(text)?;

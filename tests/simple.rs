@@ -54,14 +54,14 @@ fn simple_test() -> anyhow::Result<()> {
             .add_line(TextLine::from("I am a new line!!!"))
     };
     let helvetica_text = TextBlock::from(helvetica_text_block).with_style(TextStyle {
-        font_ref: font.clone(),
-        font_size: 16f32.pt(),
+        font_ref: Some(font.clone()),
+        font_size: Some(16f32.pt()),
         ..Default::default()
     });
     let roboto_text =
         TextBlock::from("This font is Roboto  \n I am a new line!!!").with_style(TextStyle {
-            font_ref: roboto.clone(),
-            font_size: 16f32.pt(),
+            font_ref: Some(roboto.clone()),
+            font_size: Some(16f32.pt()),
 
             ..Default::default()
         });
@@ -128,8 +128,8 @@ fn emoji_rasterize_test() -> anyhow::Result<()> {
     };
 
     let text_block = TextBlock::from(mixed_text).with_style(TextStyle {
-        font_ref: roboto,
-        font_size: 24f32.pt(),
+        font_ref: Some(roboto),
+        font_size: Some(24f32.pt()),
         ..Default::default()
     });
 
@@ -165,7 +165,7 @@ pub fn basic_image() -> anyhow::Result<()> {
 
     let text = TextBlock::from("My code image")
         .with_style(TextStyle {
-            font_ref: roboto_font_ref,
+            font_ref: Some(roboto_font_ref),
             ..Default::default()
         })
         .with_position(PdfPosition::new(10.0.pt(), 800.0.pt()));
@@ -226,10 +226,11 @@ fn all_roboto() -> anyhow::Result<()> {
             content: format!("Font is\n->{}", fonts.file_name().to_string_lossy()).into(),
             position: text_position,
             style: TextStyle {
-                font_ref: font,
-                font_size: 24f32.pt(),
+                font_ref: Some(font),
+                font_size: Some(24f32.pt()),
                 ..Default::default()
             },
+            layout: Default::default(),
             draw_as_lines: false,
         };
         let text_size = test_text.calculate_size(&doc)?;
@@ -317,8 +318,8 @@ fn all_noto_color_emojis() -> anyhow::Result<()> {
             emoji_chars.len()
         ))
         .with_style(TextStyle {
-            font_ref: roboto_ref.clone(),
-            font_size: 12f32.pt(),
+            font_ref: Some(roboto_ref.clone()),
+            font_size: Some(12f32.pt()),
             ..Default::default()
         })
         .with_position(PdfPosition::new(margin.pt(), (page_height.0 - margin).pt()));
@@ -342,8 +343,8 @@ fn all_noto_color_emojis() -> anyhow::Result<()> {
                     .add_item(TextItem::new(ch.to_string()).with_font(emoji_ref.clone())),
             ))
             .with_style(TextStyle {
-                font_ref: emoji_ref.clone(),
-                font_size: font_size.pt(),
+                font_ref: Some(emoji_ref.clone()),
+                font_size: Some(font_size.pt()),
                 ..Default::default()
             })
             .with_position(PdfPosition::new(x.pt(), y.pt()));

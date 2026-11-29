@@ -18,11 +18,7 @@
 //!
 //! let mut page = PdfPage::new_from_page_size(A4);
 //! let text = TextBlock::from("Hello World")
-//!     .with_style(TextStyle {
-//!         font_ref,
-//!         font_size: 12.0.pt(),
-//!         ..Default::default()
-//!     })
+//!     .with_style(TextStyle::default().with_font(font_ref).with_font_size(12.0.pt()))
 //!     .with_position(PdfPosition::new(10.0.pt(), 800.0.pt()));
 //! page.add_to_layer(text)?;
 //! doc.add_page(page);

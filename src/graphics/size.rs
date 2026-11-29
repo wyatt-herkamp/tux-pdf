@@ -231,7 +231,7 @@ impl RenderSize for &str {
         document: &PdfDocument,
         settings: &TextStyle,
     ) -> Result<Size, ResourceNotRegistered> {
-        let font = &settings.font_ref;
+        let font = settings.effective_font_ref();
         match font {
             FontRef::External(font_id) => {
                 let font = document

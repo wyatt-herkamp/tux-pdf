@@ -7,7 +7,7 @@ use test_utils::{create_test_document, destination_dir, save_pdf_doc};
 use tux_pdf::{
     document::{BuiltinFont, ExtGraphicsState, FontRef, ImageOrientation, PdfXObjectImage},
     graphics::{
-        GraphicStyles, GraphicsGroup, LayerType, PdfPosition, TextBlock,
+        GraphicStyle, GraphicsGroup, LayerType, PdfPosition, TextBlock,
         color::{Color, Rgb as PdfRgb},
         image::{ImageCrop, ImageFit, ImageRotation, ImageSize, ImageTransform, PdfImage},
         shapes::{OutlineRect, PaintedRect},
@@ -73,8 +73,8 @@ fn label(page: &mut PdfPage, font: &FontRef, index: usize, text: &str) -> anyhow
     page.add_to_layer(
         TextBlock::from(text)
             .with_style(TextStyle {
-                font_ref: font.clone(),
-                font_size: Pt(9.0),
+                font_ref: Some(font.clone()),
+                font_size: Some(Pt(9.0)),
                 ..Default::default()
             })
             .with_position(PdfPosition::new(
@@ -82,9 +82,9 @@ fn label(page: &mut PdfPage, font: &FontRef, index: usize, text: &str) -> anyhow
                 origin.y + CELL.height + 14f32.pt(),
             )),
     )?;
-    let mut outline = GraphicsGroup::new().with_styles(GraphicStyles {
-        line_width: Some(0.5.pt()),
-        outline_color: Some(Color::Rgb(PdfRgb::new_no_profile(0.6, 0.6, 0.6))),
+    let mut outline = GraphicsGroup::new().with_style(GraphicStyle {
+        stroke_width: Some(0.5.pt()),
+        stroke_color: Some(Color::Rgb(PdfRgb::new_no_profile(0.6, 0.6, 0.6))),
         ..Default::default()
     });
     outline.add_item(OutlineRect::new_from_bottom_left(origin, CELL));
@@ -173,7 +173,7 @@ fn image_placement() -> anyhow::Result<()> {
     ];
 
     let stripe_origin = cell_origin(8);
-    let mut stripe = GraphicsGroup::new().with_styles(GraphicStyles {
+    let mut stripe = GraphicsGroup::new().with_style(GraphicStyle {
         fill_color: Some(Color::Rgb(PdfRgb::new_no_profile(0.0, 0.0, 0.0))),
         ..Default::default()
     });

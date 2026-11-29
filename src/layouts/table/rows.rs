@@ -2,13 +2,13 @@ use crate::{
     TuxPdfError,
     document::PdfDocument,
     graphics::{
-        TextBlockContent, TextStyle,
+        GraphicStyle, TextBlockContent, TextStyle,
         size::{RenderSize, Size},
     },
-    layouts::table::builder::{GridStyleGroup, TableColumnMaxWidth, TableColumnMinWidth},
+    layouts::table::builder::{TableColumnMaxWidth, TableColumnMinWidth},
 };
 
-use super::{CellStyle, ColumnStyle, RowStyles};
+use super::{ColumnStyle, RowStyle};
 
 /// A table column. Its header text forms the table's header row.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -16,44 +16,25 @@ pub struct Column {
     /// Text shown in the header row.
     pub header: TextBlockContent,
     /// Width limits and cell styling for this column.
-    pub styles: Option<ColumnStyle>,
+    pub style: Option<ColumnStyle>,
 }
 impl Column {
-    /// Sets the [`CellStyle`] for this column's cells.
-    pub fn with_cell_styles(mut self, styles: CellStyle) -> Self {
-        if let Some(column_styles) = self.styles.as_mut() {
-            column_styles.cell_styles = Some(styles);
-        } else {
-            self.styles = Some(ColumnStyle {
-                cell_styles: Some(styles),
-                ..Default::default()
-            });
-        }
-
+    fn style_mut(&mut self) -> &mut ColumnStyle {
+        self.style.get_or_insert_with(ColumnStyle::default)
+    }
+    /// Sets the style of this column's body cells.
+    pub fn with_cell_style(mut self, style: GraphicStyle) -> Self {
+        self.style_mut().cell = Some(style);
         self
     }
     /// Caps the column width. Longer text in the column is wrapped to fit.
     pub fn with_max_width(mut self, max_width: TableColumnMaxWidth) -> Self {
-        if let Some(column_styles) = self.styles.as_mut() {
-            column_styles.max_width = Some(max_width);
-        } else {
-            self.styles = Some(ColumnStyle {
-                max_width: Some(max_width),
-                ..Default::default()
-            });
-        }
+        self.style_mut().max_width = Some(max_width);
         self
     }
     /// Sets a minimum column width.
     pub fn with_min_width(mut self, min_width: TableColumnMinWidth) -> Self {
-        if let Some(column_styles) = self.styles.as_mut() {
-            column_styles.min_width = Some(min_width);
-        } else {
-            self.styles = Some(ColumnStyle {
-                min_width: Some(min_width),
-                ..Default::default()
-            });
-        }
+        self.style_mut().min_width = Some(min_width);
         self
     }
 }
@@ -97,8 +78,15 @@ impl From<()> for TableValue {
 pub struct TableValueWithStyle {
     /// The cell content.
     pub value: TableValue,
-    /// Style for this cell only. See the note on [`CellStyle`] about current support.
-    pub style: Option<CellStyle>,
+    /// Layered over the column's cell style for this cell only.
+    pub style: Option<GraphicStyle>,
+}
+impl TableValueWithStyle {
+    /// Sets the style for this cell.
+    pub fn with_style(mut self, style: GraphicStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
 }
 
 impl<T> From<T> for TableValueWithStyle
@@ -118,13 +106,13 @@ where
 pub struct Row {
     /// One value per column, in column order.
     pub values: Vec<TableValueWithStyle>,
-    /// Override the default styles for this row
-    pub styles: Option<RowStyles>,
+    /// Layered over the table's row defaults for this row.
+    pub style: Option<RowStyle>,
 }
 impl Row {
-    /// Adds styles to the row
-    pub fn with_styles(mut self, styles: RowStyles) -> Self {
-        self.styles = Some(styles);
+    /// Sets the style of the row.
+    pub fn with_style(mut self, style: RowStyle) -> Self {
+        self.style = Some(style);
         self
     }
     /// Get the number of columns in the row
@@ -152,8 +140,11 @@ impl Row {
             })
             .collect()
     }
-    pub(crate) fn grid_row_styles(&self) -> Option<GridStyleGroup> {
-        self.styles.as_ref().map(|styles| styles.into())
+    pub(crate) fn cell_styles(&self) -> Vec<Option<GraphicStyle>> {
+        self.values
+            .iter()
+            .map(|value| value.style.clone())
+            .collect()
     }
 }
 impl<T> From<Vec<T>> for Row
@@ -167,7 +158,7 @@ where
                 .map(Into::into)
                 .map(|value| TableValueWithStyle { value, style: None })
                 .collect(),
-            styles: None,
+            style: None,
         }
     }
 }

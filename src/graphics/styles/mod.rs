@@ -1,19 +1,26 @@
 mod margin;
+mod merge;
 mod padding;
 pub use margin::*;
+pub(crate) use merge::impl_option_merge;
+pub use merge::*;
 pub use padding::*;
 use std::borrow::Cow;
 use std::ops::Add;
 
+use tux_pdf_low::types::Object;
+
 use crate::{
+    TuxPdfError,
+    document::{ExtGraphicsStateId, IdType, PdfResources, ResourceNotRegistered},
     units::Pt,
-    utils::{IsEmpty, PartailOrFull, PartialStruct},
+    utils::IsEmpty,
 };
 
 use super::{
     OperationKeys, OperationWriter, PdfObject, PdfObjectType,
-    color::{Color, ColorWriter},
-    shapes::RectangleStyleType,
+    color::{Color, ColorWriter, HasColorParams},
+    primitives::PaintMode,
 };
 pub(crate) fn add_two_optional<U>(a: Option<U>, b: Option<U>) -> Option<U>
 where
@@ -49,133 +56,268 @@ impl LineDash {
     pub fn solid() -> Self {
         Self::default()
     }
-    fn write(self, writer: &mut OperationWriter) {
-        let pattern = self.pattern.into_iter().map(Into::into).collect();
+    fn write(&self, writer: &mut OperationWriter) {
+        let pattern = self.pattern.iter().copied().map(Into::into).collect();
         writer.add_operation(
             OperationKeys::SetLineDash,
-            vec![
-                tux_pdf_low::types::Object::Array(pattern),
-                self.phase.into(),
-            ],
+            vec![Object::Array(pattern), self.phase.into()],
         );
     }
 }
 
-/// Graphics state settings for the lines and shapes that follow.
+/// Writes `/<id> gs`, failing if the graphics state was never registered on the document.
+pub(crate) fn write_graphics_state(
+    state: &ExtGraphicsStateId,
+    resources: &PdfResources,
+    writer: &mut OperationWriter,
+) -> Result<(), TuxPdfError> {
+    if resources.graphics_states.get(state).is_none() {
+        return Err(ResourceNotRegistered::ExtGraphicsStateId(state.clone()).into());
+    }
+    writer.add_operation(
+        OperationKeys::SetGraphicsState,
+        vec![Object::name(state.as_str())],
+    );
+    Ok(())
+}
+
+/// How lines and shapes are painted.
 ///
-/// Only the fields that are `Some` are written; the rest keep their current value.
+/// Every field is optional. Unset fields keep the value from the current graphics state, and
+/// unset fields inherit when styles are layered with [`Merge`].
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct GraphicStyles {
-    /// Stroke width (`w`).
-    pub line_width: Option<Pt>,
-    /// Stroke dash pattern (`d`).
-    pub dash: Option<LineDash>,
+pub struct GraphicStyle {
     /// Fill (non-stroking) color.
     pub fill_color: Option<Color>,
-    /// Outline (stroking) color.
-    pub outline_color: Option<Color>,
+    /// Stroke color.
+    pub stroke_color: Option<Color>,
+    /// Stroke width (`w`).
+    pub stroke_width: Option<Pt>,
+    /// Stroke dash pattern (`d`).
+    pub stroke_dash: Option<LineDash>,
+    /// Opacity and other extended state, registered with
+    /// [`PdfDocument::add_graphics_state`](crate::document::PdfDocument::add_graphics_state).
+    pub graphics_state: Option<ExtGraphicsStateId>,
 }
-impl RectangleStyleType for GraphicStyles {
-    fn has_fill_color(&self) -> bool {
-        self.fill_color.is_some()
-    }
-    fn has_outline_color(&self) -> bool {
-        self.outline_color.is_some()
-    }
-}
-impl From<GraphicStyles> for PdfObject {
-    fn from(value: GraphicStyles) -> Self {
-        PdfObject::Styles(value)
-    }
-}
-
-impl PdfObjectType for GraphicStyles {
-    fn write(
-        self,
-        resources: &crate::document::PdfResources,
-        writer: &mut OperationWriter,
-    ) -> Result<(), crate::TuxPdfError> {
-        if let Some(width) = self.line_width {
-            writer.add_operation(OperationKeys::SetLineWidth, vec![width.into()]);
-        }
-        if let Some(dash) = self.dash {
-            dash.write(writer);
-        }
-        let color_writer = ColorWriter {
-            outline_color: self.outline_color.map(Cow::Owned),
-            fill_color: self.fill_color.map(Cow::Owned),
-        };
-        color_writer.write(resources, writer)?;
-        Ok(())
-    }
-}
-
-/// Overrides for a [`GraphicStyles`]. Fields that are `Some` replace the base style's value
-/// when merged.
-#[derive(Debug, PartialEq, Clone, Default)]
-pub struct PartialGraphicStyles {
-    /// Overrides [`GraphicStyles::line_width`].
-    pub line_width: Option<Pt>,
-    /// Overrides [`GraphicStyles::dash`].
-    pub dash: Option<LineDash>,
-    /// Overrides [`GraphicStyles::fill_color`].
-    pub fill_color: Option<Color>,
-    /// Overrides [`GraphicStyles::outline_color`].
-    pub outline_color: Option<Color>,
-}
-impl IsEmpty for PartialGraphicStyles {
+impl_option_merge!(GraphicStyle {
+    fill_color,
+    stroke_color,
+    stroke_width,
+    stroke_dash,
+    graphics_state
+});
+impl IsEmpty for GraphicStyle {
     fn is_empty(&self) -> bool {
-        self.line_width.is_none()
-            && self.dash.is_none()
-            && self.fill_color.is_none()
-            && self.outline_color.is_none()
+        self.fill_color.is_none()
+            && self.stroke_color.is_none()
+            && self.stroke_width.is_none()
+            && self.stroke_dash.is_none()
+            && self.graphics_state.is_none()
     }
 }
-impl PdfObjectType for PartialGraphicStyles {
-    fn write(
-        self,
-        resources: &crate::document::PdfResources,
+
+impl GraphicStyle {
+    /// A style that only fills.
+    pub fn fill(color: Color) -> Self {
+        Self {
+            fill_color: Some(color),
+            ..Default::default()
+        }
+    }
+    /// A style that only strokes.
+    pub fn stroke(color: Color, width: Pt) -> Self {
+        Self {
+            stroke_color: Some(color),
+            stroke_width: Some(width),
+            ..Default::default()
+        }
+    }
+    /// Sets the stroke width.
+    pub fn with_stroke_width(mut self, width: Pt) -> Self {
+        self.stroke_width = Some(width);
+        self
+    }
+    /// Sets the stroke dash pattern.
+    pub fn with_stroke_dash(mut self, dash: LineDash) -> Self {
+        self.stroke_dash = Some(dash);
+        self
+    }
+    /// Sets the graphics state, for example one that sets opacity.
+    pub fn with_graphics_state(mut self, state: ExtGraphicsStateId) -> Self {
+        self.graphics_state = Some(state);
+        self
+    }
+
+    /// Picks the paint mode from the colors that are set, or `None` if neither is.
+    pub fn paint_mode(&self) -> Option<PaintMode> {
+        match (self.fill_color.is_some(), self.stroke_color.is_some()) {
+            (true, true) => Some(PaintMode::FillStroke),
+            (true, false) => Some(PaintMode::Fill),
+            (false, true) => Some(PaintMode::Stroke),
+            (false, false) => None,
+        }
+    }
+
+    pub(crate) fn write_ref(
+        &self,
+        resources: &PdfResources,
         writer: &mut OperationWriter,
-    ) -> Result<(), crate::TuxPdfError> {
-        if let Some(width) = self.line_width {
+    ) -> Result<(), TuxPdfError> {
+        if let Some(state) = &self.graphics_state {
+            write_graphics_state(state, resources, writer)?;
+        }
+        if let Some(width) = self.stroke_width {
             writer.add_operation(OperationKeys::SetLineWidth, vec![width.into()]);
         }
-        if let Some(dash) = self.dash {
+        if let Some(dash) = &self.stroke_dash {
             dash.write(writer);
         }
-        let color_writer = ColorWriter {
-            outline_color: self.outline_color.map(Cow::Owned),
-            fill_color: self.fill_color.map(Cow::Owned),
-        };
-        color_writer.write(resources, writer)?;
-        Ok(())
+        ColorWriter {
+            stroke_color: self.stroke_color.as_ref().map(Cow::Borrowed),
+            fill_color: self.fill_color.as_ref().map(Cow::Borrowed),
+        }
+        .write(resources, writer)
     }
 }
-/// Either a full [`GraphicStyles`] or a set of overrides for one.
-pub type PartialOrFullGraphicStyle = PartailOrFull<PartialGraphicStyles>;
-impl PartialStruct for PartialGraphicStyles {
-    type FullStruct = GraphicStyles;
+impl HasColorParams for GraphicStyle {
+    fn set_fill_color(&mut self, color: Color) {
+        self.fill_color = Some(color);
+    }
+    fn set_stroke_color(&mut self, color: Color) {
+        self.stroke_color = Some(color);
+    }
+    fn take_fill_color(&mut self) -> Option<Color> {
+        self.fill_color.take()
+    }
+    fn take_stroke_color(&mut self) -> Option<Color> {
+        self.stroke_color.take()
+    }
+}
+impl From<GraphicStyle> for PdfObject {
+    fn from(value: GraphicStyle) -> Self {
+        PdfObject::Style(value)
+    }
+}
 
-    fn merge_with_full<'full>(
-        &self,
-        full: &'full Self::FullStruct,
-    ) -> Cow<'full, Self::FullStruct> {
-        if self.is_empty() {
-            return Cow::Borrowed(full);
-        }
-        let mut new = full.clone();
-        if let Some(line_width) = self.line_width {
-            new.line_width = Some(line_width);
-        }
-        if let Some(dash) = &self.dash {
-            new.dash = Some(dash.clone());
-        }
-        if let Some(fill_color) = self.fill_color.clone() {
-            new.fill_color = Some(fill_color);
-        }
-        if let Some(outline_color) = self.outline_color.clone() {
-            new.outline_color = Some(outline_color);
-        }
-        Cow::Owned(new)
+impl PdfObjectType for GraphicStyle {
+    fn write(
+        self,
+        resources: &PdfResources,
+        writer: &mut OperationWriter,
+    ) -> Result<(), TuxPdfError> {
+        self.write_ref(resources, writer)
+    }
+}
+
+/// Wraps `draw` in `q`/`Q` with `style` applied when a style is set.
+pub(crate) fn write_with_style(
+    style: Option<&GraphicStyle>,
+    resources: &PdfResources,
+    writer: &mut OperationWriter,
+    draw: impl FnOnce(&mut OperationWriter) -> Result<(), TuxPdfError>,
+) -> Result<(), TuxPdfError> {
+    let Some(style) = style else {
+        return draw(writer);
+    };
+    writer.save_graphics_state();
+    style.write_ref(resources, writer)?;
+    draw(writer)?;
+    writer.restore_graphics_state();
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        document::{ExtGraphicsState, PdfDocument},
+        graphics::{color::BLACK_RGB, primitives::StraightLine, shapes::PaintedRect},
+        units::UnitType,
+    };
+
+    fn operators(object: impl PdfObjectType, resources: &PdfResources) -> Vec<String> {
+        let mut writer = OperationWriter::default();
+        object.write(resources, &mut writer).unwrap();
+        writer
+            .operations()
+            .into_iter()
+            .map(|op| op.operation)
+            .collect()
+    }
+
+    #[test]
+    fn styled_rect_is_wrapped_and_takes_mode_from_style() {
+        let resources = PdfResources::default();
+        let both = GraphicStyle {
+            fill_color: Some(BLACK_RGB),
+            stroke_color: Some(BLACK_RGB),
+            ..Default::default()
+        };
+        let rect = PaintedRect::new(0f32.pt(), 0f32.pt(), 10f32.pt(), 10f32.pt()).with_style(both);
+        let ops = operators(rect, &resources);
+        assert_eq!(ops.first().map(String::as_str), Some("q"));
+        assert_eq!(ops.last().map(String::as_str), Some("Q"));
+        assert!(ops.iter().any(|op| op == "B"), "{ops:?}");
+
+        let unstyled = PaintedRect::new(0f32.pt(), 0f32.pt(), 10f32.pt(), 10f32.pt());
+        let ops = operators(unstyled, &resources);
+        assert!(!ops.iter().any(|op| op == "q"), "{ops:?}");
+        assert!(ops.iter().any(|op| op == "f"), "{ops:?}");
+    }
+
+    #[test]
+    fn styled_line_is_wrapped() {
+        let resources = PdfResources::default();
+        let line = StraightLine::from(vec![(0f32.pt(), 0f32.pt()), (5f32.pt(), 5f32.pt())])
+            .with_style(GraphicStyle::stroke(BLACK_RGB, 2f32.pt()));
+        let ops = operators(line, &resources);
+        assert_eq!(ops, ["q", "w", "RG", "m", "l", "S", "Q"]);
+    }
+
+    #[test]
+    fn graphics_state_is_written_and_checked() {
+        let mut doc = PdfDocument::new("graphics state");
+        let state = doc.add_graphics_state(ExtGraphicsState::opacity(0.5));
+        let style = GraphicStyle::default().with_graphics_state(state.clone());
+        let ops = operators(style.clone(), &doc.resources);
+        assert_eq!(ops, ["gs"]);
+
+        let other = PdfDocument::new("other");
+        let mut writer = OperationWriter::default();
+        assert!(style.write(&other.resources, &mut writer).is_err());
+    }
+
+    #[test]
+    fn merge_other_wins_and_none_keeps_base() {
+        let mut base = GraphicStyle {
+            fill_color: Some(BLACK_RGB),
+            stroke_width: Some(1f32.pt()),
+            ..Default::default()
+        };
+        base.merge(GraphicStyle {
+            stroke_width: Some(2f32.pt()),
+            ..Default::default()
+        });
+        assert_eq!(base.fill_color, Some(BLACK_RGB));
+        assert_eq!(base.stroke_width, Some(2f32.pt()));
+    }
+
+    #[test]
+    fn paint_mode_from_colors() {
+        assert_eq!(GraphicStyle::default().paint_mode(), None);
+        assert_eq!(
+            GraphicStyle::fill(BLACK_RGB).paint_mode(),
+            Some(PaintMode::Fill)
+        );
+        assert_eq!(
+            GraphicStyle::stroke(BLACK_RGB, 1f32.pt()).paint_mode(),
+            Some(PaintMode::Stroke)
+        );
+        let both = GraphicStyle {
+            fill_color: Some(BLACK_RGB),
+            stroke_color: Some(BLACK_RGB),
+            ..Default::default()
+        };
+        assert_eq!(both.paint_mode(), Some(PaintMode::FillStroke));
     }
 }

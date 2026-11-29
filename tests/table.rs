@@ -4,13 +4,13 @@ use test_utils::{destination_dir, fonts_dir};
 use tux_pdf::{
     document::{PdfDocument, owned_font::OwnedPdfTtfFont},
     graphics::{
-        TextStyle,
+        GraphicStyle, TextStyle,
         color::{BLACK_RGB, GRAY_RGB, WHITE_RGB},
         styles::{Margin, Padding},
     },
     layouts::table::{
-        Column, Row, RowStyles, Table, TablePageRules, TableStyles, TableValue,
-        builder::{GridStyleGroup, TableColumnMaxWidth, TableColumnMinWidth},
+        Column, Row, RowStyle, Table, TablePageRules, TableStyle, TableValue,
+        builder::{TableColumnMaxWidth, TableColumnMinWidth},
     },
     page::{PdfPage, page_sizes::A4},
     units::UnitType,
@@ -28,12 +28,12 @@ fn table_test() -> anyhow::Result<()> {
         Column::from("Work Order"),
         Column::from("Notes").with_min_width(TableColumnMinWidth::AutoFill),
     ];
-    let even_row_style = RowStyles {
-        background_color: Some(GRAY_RGB),
+    let even_row_style = RowStyle {
+        graphic: GraphicStyle::fill(GRAY_RGB),
         ..Default::default()
     };
-    let odd_row_style = RowStyles {
-        background_color: Some(WHITE_RGB),
+    let odd_row_style = RowStyle {
+        graphic: GraphicStyle::fill(WHITE_RGB),
         ..Default::default()
     };
     let mut actual_rows = Vec::new();
@@ -54,9 +54,9 @@ fn table_test() -> anyhow::Result<()> {
             TableValue::BlankSpace,
         ]);
         if number % 2 == 0 {
-            row = row.with_styles(even_row_style.clone());
+            row = row.with_style(even_row_style.clone());
         } else {
-            row = row.with_styles(odd_row_style.clone());
+            row = row.with_style(odd_row_style.clone());
         }
         actual_rows.push(row);
     }
@@ -72,18 +72,12 @@ fn table_test() -> anyhow::Result<()> {
     let table = Table {
         columns,
         rows: actual_rows,
-        styles: TableStyles {
-            text_styles: TextStyle {
-                font_ref: roboto,
-                font_size: 15.0.pt(),
-                ..Default::default()
-            },
-            cell_content_padding: Padding::all(5f32.pt()),
-            outer_styles: Some(GridStyleGroup {
-                background_color: None,
-                border_color: Some(BLACK_RGB),
-                border_width: Some(1f32.pt()),
-            }),
+        style: TableStyle {
+            text: TextStyle::default()
+                .with_font(roboto)
+                .with_font_size(15.0.pt()),
+            cell_padding: Padding::all(5f32.pt()),
+            outer: Some(GraphicStyle::stroke(BLACK_RGB, 1f32.pt())),
             ..Default::default()
         },
         new_page: |_| {
@@ -131,12 +125,12 @@ fn table_test_large_column_but_limited_space() -> anyhow::Result<()> {
         Column::from("Work Order"),
         Column::from("Notes").with_min_width(TableColumnMinWidth::AutoFill),
     ];
-    let even_row_style = RowStyles {
-        background_color: Some(GRAY_RGB),
+    let even_row_style = RowStyle {
+        graphic: GraphicStyle::fill(GRAY_RGB),
         ..Default::default()
     };
-    let odd_row_style = RowStyles {
-        background_color: Some(WHITE_RGB),
+    let odd_row_style = RowStyle {
+        graphic: GraphicStyle::fill(WHITE_RGB),
         ..Default::default()
     };
     let mut random = test_utils::test_rng();
@@ -165,9 +159,9 @@ fn table_test_large_column_but_limited_space() -> anyhow::Result<()> {
             TableValue::BlankSpace,
         ]);
         if number % 2 == 0 {
-            row = row.with_styles(even_row_style.clone());
+            row = row.with_style(even_row_style.clone());
         } else {
-            row = row.with_styles(odd_row_style.clone());
+            row = row.with_style(odd_row_style.clone());
         }
         actual_rows.push(row);
     }
@@ -183,18 +177,12 @@ fn table_test_large_column_but_limited_space() -> anyhow::Result<()> {
     let table = Table {
         columns,
         rows: actual_rows,
-        styles: TableStyles {
-            text_styles: TextStyle {
-                font_ref: roboto,
-                font_size: 15.0.pt(),
-                ..Default::default()
-            },
-            cell_content_padding: Padding::all(5f32.pt()),
-            outer_styles: Some(GridStyleGroup {
-                background_color: None,
-                border_color: Some(BLACK_RGB),
-                border_width: Some(1f32.pt()),
-            }),
+        style: TableStyle {
+            text: TextStyle::default()
+                .with_font(roboto)
+                .with_font_size(15.0.pt()),
+            cell_padding: Padding::all(5f32.pt()),
+            outer: Some(GraphicStyle::stroke(BLACK_RGB, 1f32.pt())),
             ..Default::default()
         },
         new_page: |_| {
@@ -229,5 +217,56 @@ fn table_test_large_column_but_limited_space() -> anyhow::Result<()> {
     )?;
     pdf.save(&mut file)?;
 
+    Ok(())
+}
+
+#[test]
+fn cell_styles_layer_table_column_and_value() -> anyhow::Result<()> {
+    use tux_pdf::{
+        graphics::{GraphicItems, color::Color, size::Size},
+        layouts::table::builder::{GridStyle, NewTableColumn, TableLayoutBuilder},
+    };
+    let red = Color::Rgb(tux_pdf::graphics::color::Rgb::new_no_profile(1.0, 0.0, 0.0));
+    let column = |cell_style| NewTableColumn {
+        initial_size: Size::new(20f32.pt(), 10f32.pt()),
+        rules: Default::default(),
+        cell_style,
+    };
+    let grid_style = GridStyle {
+        cell: Some(GraphicStyle::stroke(BLACK_RGB, 1f32.pt())),
+        ..Default::default()
+    };
+    let mut builder = TableLayoutBuilder::new(
+        &TablePageRules::default(),
+        grid_style,
+        vec![column(Some(GraphicStyle::fill(GRAY_RGB))), column(None)],
+        None,
+    )?;
+    let sizes = [Size::new(20f32.pt(), 10f32.pt()); 2];
+    builder.next_row(
+        &sizes,
+        None,
+        vec![None, Some(GraphicStyle::fill(red.clone()))],
+    )?;
+    let graphics = builder.build().table_graphics();
+
+    let cell_styles: Vec<GraphicStyle> = graphics
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            GraphicItems::Rectangle(rect) => rect.style.clone(),
+            _ => None,
+        })
+        .collect();
+    // Header row: only the grid's cell style. Body row: column, then value styles layered on top.
+    let header = GraphicStyle::stroke(BLACK_RGB, 1f32.pt());
+    let mut column_cell = header.clone();
+    column_cell.fill_color = Some(GRAY_RGB);
+    let mut value_cell = header.clone();
+    value_cell.fill_color = Some(red);
+    assert_eq!(
+        cell_styles,
+        vec![header.clone(), header, column_cell, value_cell]
+    );
     Ok(())
 }

@@ -83,13 +83,13 @@ impl TextField {
     }
     /// Sets the font and size. A size of zero fits the text to the field.
     pub fn with_font(mut self, font: FontRef, font_size: Pt) -> Self {
-        self.text_style.font = font;
+        self.text_style.font_ref = font;
         self.text_style.font_size = font_size;
         self
     }
     /// Sets the text color.
     pub fn with_text_color(mut self, color: Color) -> Self {
-        self.text_style.color = color;
+        self.text_style.fill_color = color;
         self
     }
     /// Sets the text alignment.

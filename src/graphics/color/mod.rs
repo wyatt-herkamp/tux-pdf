@@ -135,10 +135,8 @@ pub trait HasColorParams {
     ///
     /// Or the non-stroke color
     fn set_fill_color(&mut self, color: Color);
-    /// Set the outline color of the shape
-    ///
-    /// Or the stroke color
-    fn set_outline_color(&mut self, color: Color);
+    /// Set the stroke color of the shape
+    fn set_stroke_color(&mut self, color: Color);
 
     /// Builder form of [`set_fill_color`](Self::set_fill_color).
     fn with_fill_color(mut self, color: Color) -> Self
@@ -148,19 +146,19 @@ pub trait HasColorParams {
         self.set_fill_color(color);
         self
     }
-    /// Builder form of [`set_outline_color`](Self::set_outline_color).
-    fn with_outline_color(mut self, color: Color) -> Self
+    /// Builder form of [`set_stroke_color`](Self::set_stroke_color).
+    fn with_stroke_color(mut self, color: Color) -> Self
     where
         Self: Sized,
     {
-        self.set_outline_color(color);
+        self.set_stroke_color(color);
         self
     }
 
     /// Removes and returns the fill color, leaving `None`.
     fn take_fill_color(&mut self) -> Option<Color>;
-    /// Removes and returns the outline color, leaving `None`.
-    fn take_outline_color(&mut self) -> Option<Color>;
+    /// Removes and returns the stroke color, leaving `None`.
+    fn take_stroke_color(&mut self) -> Option<Color>;
 
     /// Takes both colors and writes the matching color operators to `writer`.
     ///
@@ -173,7 +171,7 @@ pub trait HasColorParams {
         writer: &mut super::OperationWriter,
     ) -> Result<(), crate::TuxPdfError> {
         ColorWriter {
-            outline_color: self.take_outline_color().map(Cow::Owned),
+            stroke_color: self.take_stroke_color().map(Cow::Owned),
             fill_color: self.take_fill_color().map(Cow::Owned),
         }
         .write(resources, writer)
@@ -181,10 +179,8 @@ pub trait HasColorParams {
 }
 /// A helper struct to write color operations to a pdf
 pub struct ColorWriter<'style> {
-    /// The color to use for the outline of the shape
-    ///
-    /// Or the stroke color
-    pub outline_color: Option<Cow<'style, Color>>,
+    /// The stroke color
+    pub stroke_color: Option<Cow<'style, Color>>,
     /// The color to use for the fill of the shape
     ///
     /// Or the non-stroke color
@@ -198,11 +194,11 @@ impl PdfObjectType for ColorWriter<'_> {
         writer: &mut super::OperationWriter,
     ) -> Result<(), crate::TuxPdfError> {
         // TODO: Implement Color Space
-        if let Some(outline_color) = self.outline_color {
-            if let Some(icc_profile) = outline_color.get_color_profile() {
+        if let Some(stroke_color) = self.stroke_color {
+            if let Some(icc_profile) = stroke_color.get_color_profile() {
                 error!("Color Profile not implemented yet: {:?}", icc_profile);
             }
-            match outline_color.as_ref() {
+            match stroke_color.as_ref() {
                 Color::Rgb(rgb) => {
                     writer.add_operation(ColorOperations::StrokeDeviceRgb, rgb.into());
                 }

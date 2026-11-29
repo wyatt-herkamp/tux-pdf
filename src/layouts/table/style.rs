@@ -1,145 +1,93 @@
 use crate::{
     graphics::{
-        PartialOrFullTextStyle, TextStyle,
-        color::{BLACK_RGB, Color, GRAY_RGB},
+        GraphicStyle, Merge, TextStyle,
+        color::{BLACK_RGB, GRAY_RGB},
         styles::Padding,
     },
-    layouts::table::{GridStyleGroup, TableColumnMaxWidth},
+    layouts::table::TableColumnMaxWidth,
     units::{Pt, UnitType},
-    utils::Merge,
 };
 
 use super::builder::TableColumnMinWidth;
-/// A cell is where the area where the row and column intersect
-///
-/// Currently cell styles are not supported
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct CellStyle {
-    /// Background color of the cell.
-    pub fill_color: Option<Color>,
-    /// Color of the cell border.
-    pub border_color: Option<Color>,
-    /// Width of the cell border.
-    pub border_width: Option<Pt>,
-}
-/// Styling for a single table column.
+/// Width limits and cell styling for a single table column.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ColumnStyle {
     /// Will set the maximum width of the column
     pub max_width: Option<TableColumnMaxWidth>,
     /// Will set the minimum width of the column
     pub min_width: Option<TableColumnMinWidth>,
-    /// Cell Styling Options
-    pub cell_styles: Option<CellStyle>,
+    /// Layered over [`TableStyle::cell`] for this column's body cells.
+    pub cell: Option<GraphicStyle>,
 }
-/// Row Styles are the styles that are applied to the entire row
+/// Styling applied to an entire row.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct RowStyles {
-    /// Text style overrides, merged over [`TableStyles::text_styles`].
-    pub text_style: Option<PartialOrFullTextStyle>,
-    /// Background color of the row.
-    pub background_color: Option<Color>,
-    /// Color of the row's borders.
-    pub border_color: Option<Color>,
-    /// Width of the row's borders.
-    pub border_width: Option<Pt>,
+pub struct RowStyle {
+    /// Layered over [`TableStyle::text`].
+    pub text: Option<TextStyle>,
+    /// Layered over [`TableStyle::row`] for the row's background and border.
+    pub graphic: GraphicStyle,
 }
-impl From<RowStyles> for GridStyleGroup {
-    fn from(row_styles: RowStyles) -> Self {
-        Self {
-            border_color: row_styles.border_color,
-            border_width: row_styles.border_width,
-            background_color: row_styles.background_color,
-        }
-    }
-}
-impl From<&RowStyles> for GridStyleGroup {
-    fn from(row_styles: &RowStyles) -> Self {
-        Self {
-            border_color: row_styles.border_color.clone(),
-            border_width: row_styles.border_width,
-            background_color: row_styles.background_color.clone(),
-        }
-    }
-}
-impl Merge for RowStyles {
+impl Merge for RowStyle {
     fn merge(&mut self, other: Self) {
-        if let Some(other) = other.text_style {
-            self.text_style = Some(other);
+        match (&mut self.text, other.text) {
+            (Some(text), Some(other)) => text.merge(other),
+            (text, other @ Some(_)) => *text = other,
+            (_, None) => {}
         }
-        if let Some(other) = other.background_color {
-            self.background_color = Some(other);
-        }
-        if let Some(other) = other.border_color {
-            self.border_color = Some(other);
-        }
-        if let Some(other) = other.border_width {
-            self.border_width = Some(other);
-        }
-    }
-}
-impl Merge<RowStyles> for GridStyleGroup {
-    fn merge(&mut self, other: RowStyles) {
-        if let Some(other) = other.background_color {
-            self.background_color = Some(other);
-        }
-        if let Some(other) = other.border_color {
-            self.border_color = Some(other);
-        }
-        if let Some(other) = other.border_width {
-            self.border_width = Some(other);
-        }
+        self.graphic.merge(other.graphic);
     }
 }
 
 /// Styling for a whole [`Table`](super::Table).
 ///
-/// Row and header styles are layered on top of these defaults.
+/// Header, row, column, and cell styles are layered on top of these defaults with [`Merge`].
 #[derive(Debug, Clone, PartialEq)]
-pub struct TableStyles {
-    /// Overrides for styles for the header
-    pub header_styles: Option<RowStyles>,
-    /// Base Text Styles
-    ///
-    /// Any overrides will inherit from this
-    pub text_styles: TextStyle,
-    /// If less than what is required it will be ignored.
-    /// This is used if you want to have extra space
-    pub min_row_height: Option<Pt>,
+pub struct TableStyle {
+    /// Base text style for every cell.
+    pub text: TextStyle,
+    /// Layered over the row defaults for the header row.
+    pub header: Option<RowStyle>,
+    /// Background and border of every row.
+    pub row: GraphicStyle,
+    /// Drawn around every cell. `None` draws no cell boxes unless a column or value sets one.
+    pub cell: Option<GraphicStyle>,
+    /// The border around the whole table.
+    pub outer: Option<GraphicStyle>,
     /// The padding around the cell content
     ///
     /// Recommended to be at least 5pt in all directions
-    pub cell_content_padding: Padding,
-    /// The outermost object styles.
-    /// So the lines around the table
-    pub outer_styles: Option<GridStyleGroup>,
-    /// The styles for the cells
-    ///
-    /// If None then no extra styles will be applied to each cell
-    pub cell_styles: Option<GridStyleGroup>,
-    /// Base Row Styles. Any overrides will inherit from this
-    pub row_styles: GridStyleGroup,
+    pub cell_padding: Padding,
+    /// If less than what is required it will be ignored.
+    /// This is used if you want to have extra space
+    pub min_row_height: Option<Pt>,
     /// If true then the header will be repeated on a new page
     pub repeat_header_on_new_page: bool,
 }
-impl Default for TableStyles {
+impl TableStyle {
+    pub(crate) fn header_text(&self) -> TextStyle {
+        self.text
+            .merge_with_option_into_new(self.header.as_ref().and_then(|header| header.text.clone()))
+    }
+    pub(crate) fn header_row(&self) -> GraphicStyle {
+        self.row
+            .merge_with_option_into_new(self.header.as_ref().map(|header| header.graphic.clone()))
+    }
+}
+impl Default for TableStyle {
     fn default() -> Self {
         Self {
-            header_styles: None,
-            text_styles: Default::default(),
-            cell_content_padding: Padding::all(5f32.pt()),
-            outer_styles: Some(GridStyleGroup {
-                border_color: Some(BLACK_RGB),
-                border_width: Some(1f32.pt()),
+            header: None,
+            text: Default::default(),
+            cell_padding: Padding::all(5f32.pt()),
+            outer: Some(GraphicStyle::stroke(BLACK_RGB, 1f32.pt())),
+            row: GraphicStyle {
+                fill_color: Some(GRAY_RGB),
+                stroke_color: Some(BLACK_RGB),
+                stroke_width: Some(1f32.pt()),
                 ..Default::default()
-            }),
-            row_styles: GridStyleGroup {
-                background_color: Some(GRAY_RGB),
-                border_color: Some(BLACK_RGB),
-                border_width: Some(1f32.pt()),
             },
             repeat_header_on_new_page: true,
-            cell_styles: None,
+            cell: None,
             min_row_height: None,
         }
     }

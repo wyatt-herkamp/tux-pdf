@@ -9,7 +9,6 @@ use crate::{
         OperationKeys, PdfObjectType, PdfPosition,
         primitives::ctm::CurTransMat,
         size::{RenderSize, Size},
-        state_from_modifiers,
     },
     units::Pt,
 };
@@ -18,7 +17,8 @@ use tracing::debug;
 use tux_pdf_low::types::Object;
 
 use super::{
-    OperationWriter, TextBlockState, TextModifier, TextOperations, TextStyle, write_modifiers,
+    OperationWriter, TextBlockState, TextOperations, TextStyle, state_from_style_override,
+    write_style_override,
 };
 
 /// Tracks the absolute cursor position during text rendering.
@@ -37,13 +37,13 @@ pub(crate) struct TextCursor {
     pub origin_y: Pt,
 }
 
-/// A text item is a string with a list of modifiers
+/// A run of text, optionally with its own style.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TextItem {
     /// The text to draw.
     pub text: String,
-    /// Style overrides applied to this item only.
-    pub modifiers: Vec<TextModifier>,
+    /// Layered over the line's style for this item only.
+    pub style: Option<TextStyle>,
 }
 impl From<String> for TextItem {
     fn from(text: String) -> Self {
@@ -55,37 +55,44 @@ impl From<String> for TextItem {
 }
 
 impl TextItem {
-    /// Creates an item with no modifiers.
+    /// Creates an item with no style of its own.
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
-            modifiers: Vec::new(),
+            style: None,
         }
     }
-    /// Adds a [`TextModifier::FontSize`].
+    /// Sets this item's style.
+    pub fn with_style(mut self, style: TextStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+    fn style_mut(&mut self) -> &mut TextStyle {
+        self.style.get_or_insert_with(TextStyle::default)
+    }
+    /// Sets the font size for this item.
     pub fn with_font_size(mut self, size: Pt) -> Self {
-        self.modifiers.push(TextModifier::FontSize(size));
+        self.style_mut().font_size = Some(size);
         self
     }
-    /// Adds a [`TextModifier::Font`].
+    /// Sets the font for this item. The font must be registered on the document.
     pub fn with_font(mut self, font: FontRef) -> Self {
-        self.modifiers.push(TextModifier::Font(font));
+        self.style_mut().font_ref = Some(font);
         self
     }
-
-    /// Adds a [`TextModifier::TextRise`].
+    /// Raises (positive) or lowers (negative) the baseline for this item.
     pub fn with_text_rise(mut self, rise: Pt) -> Self {
-        self.modifiers.push(TextModifier::TextRise(rise));
+        self.style_mut().text_rise = Some(rise);
         self
     }
-    /// Adds a [`TextModifier::CharacterSpacing`].
+    /// Sets the character spacing for this item.
     pub fn with_character_spacing(mut self, spacing: Pt) -> Self {
-        self.modifiers.push(TextModifier::CharacterSpacing(spacing));
+        self.style_mut().character_spacing = Some(spacing);
         self
     }
-    /// Adds a [`TextModifier::WordSpacing`].
+    /// Sets the word spacing for this item.
     pub fn with_word_spacing(mut self, spacing: Pt) -> Self {
-        self.modifiers.push(TextModifier::WordSpacing(spacing));
+        self.style_mut().word_spacing = Some(spacing);
         self
     }
     /// Splits the text into two items once the available width is reached
@@ -96,7 +103,7 @@ impl TextItem {
         availalble_width: Pt,
         current_state: &TextBlockState,
     ) -> Result<(Pt, Option<Self>), TuxPdfError> {
-        let state = state_from_modifiers(&self.modifiers, current_state)?;
+        let state = state_from_style_override(self.style.as_ref(), current_state)?;
 
         let text_size = state
             .font_type
@@ -134,7 +141,7 @@ impl TextItem {
         self.text = self.text[..end].to_string();
         let new_line = Some(Self {
             text: remaining_text,
-            modifiers: self.modifiers.clone(),
+            style: self.style.clone(),
         });
         Ok((width, new_line))
     }
@@ -143,7 +150,7 @@ impl TextItem {
         &self,
         current_state: &TextBlockState,
     ) -> Result<Size, TuxPdfError> {
-        let state = state_from_modifiers(&self.modifiers, current_state)?;
+        let state = state_from_style_override(self.style.as_ref(), current_state)?;
         Ok(state
             .font_type
             .calculate_size_of_text(&self.text, state.as_ref()))
@@ -154,8 +161,13 @@ impl TextItem {
         writer: &mut OperationWriter,
         cursor: &mut TextCursor,
     ) -> Result<Size, TuxPdfError> {
-        let Self { text, modifiers } = self;
-        let state = write_modifiers(modifiers, current_state, writer)?;
+        let Self { text, style } = self;
+        let state = write_style_override(
+            style.as_ref(),
+            current_state,
+            current_state.resources,
+            writer,
+        )?;
 
         // Check if this item uses a color emoji font with cached glyphs
         if let InternalFontTypes::External(parsed_font) = &state.font_type
@@ -277,15 +289,13 @@ enum LineMaxWidth {
     LeftoverSpace(Pt),
     SplitLines,
 }
-/// A text line is a list of text items
-///
-/// Shared modifiers are applied to all items in the line
+/// A line of text items.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TextLine {
     /// The items drawn left to right.
     pub items: Vec<TextItem>,
-    /// Style overrides applied to every item in the line.
-    pub modifiers: Vec<TextModifier>,
+    /// Layered over the block's style for every item in the line.
+    pub style: Option<TextStyle>,
 }
 impl TextLine {
     /// Adds an item to the line using a builder pattern
@@ -295,6 +305,11 @@ impl TextLine {
         self.items.push(item.into());
         self
     }
+    /// Sets the style shared by every item in the line.
+    pub fn with_style(mut self, style: TextStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
     pub(super) fn write(
         self,
         current_state: &TextBlockState,
@@ -302,16 +317,21 @@ impl TextLine {
         cursor: &mut TextCursor,
     ) -> Result<Size, TuxPdfError> {
         let mut line_size: Size = Size::default();
-        write_modifiers(self.modifiers, current_state, writer)?;
+        let current_state = write_style_override(
+            self.style.as_ref(),
+            current_state,
+            current_state.resources,
+            writer,
+        )?;
 
         for item in self.items {
-            let restore = if !item.modifiers.is_empty() {
+            let restore = if item.style.is_some() {
                 writer.push_empty_op(OperationKeys::SaveGraphicsState);
                 true
             } else {
                 false
             };
-            let item_size = item.write(current_state, writer, cursor)?;
+            let item_size = item.write(&current_state, writer, cursor)?;
             if restore {
                 writer.push_empty_op(OperationKeys::RestoreGraphicsState);
             }
@@ -322,7 +342,7 @@ impl TextLine {
         Ok(line_size)
     }
     fn calculate_size_of_text(&self, current_state: &TextBlockState) -> Result<Size, TuxPdfError> {
-        let state = state_from_modifiers(&self.modifiers, current_state)?;
+        let state = state_from_style_override(self.style.as_ref(), current_state)?;
         let mut line_size: Size = Size::default();
         for item in &self.items {
             let item_size = item.calculate_size_of_text(state.as_ref())?;
@@ -338,6 +358,7 @@ impl TextLine {
         current_state: &TextBlockState,
         lines: &mut Vec<TextLine>,
     ) -> Result<LineMaxWidth, TuxPdfError> {
+        let line_state = state_from_style_override(self.style.as_ref(), current_state)?;
         let mut item_iterator = mem::take(&mut self.items).into_iter();
         // Read Line Items until the max width is reached
         let mut item = item_iterator.next();
@@ -345,8 +366,7 @@ impl TextLine {
 
         let mut current_max_width = max_width;
         while let Some(mut current_item) = item {
-            let (width, new_item) =
-                current_item.cut_off_at_max(current_max_width, current_state)?;
+            let (width, new_item) = current_item.cut_off_at_max(current_max_width, &line_state)?;
             current_max_width -= width;
             if let Some(new_item) = new_item {
                 self.items.push(current_item);
@@ -361,12 +381,12 @@ impl TextLine {
             lines.push(self);
             return Ok(LineMaxWidth::LeftoverSpace(current_max_width));
         }
-        let modifiers = self.modifiers.clone();
+        let style = self.style.clone();
         lines.push(self);
         extra_items.extend(item_iterator);
         let new_line = TextLine {
             items: extra_items,
-            modifiers,
+            style,
         };
         new_line.apply_max_width(max_width, current_state, lines)?;
         Ok(LineMaxWidth::SplitLines)
@@ -404,8 +424,8 @@ impl TextBlockContent {
     /// Wraps lines that are wider than `max_width` onto new lines, measured with `style`.
     ///
     /// # Errors
-    /// Returns an error if a font used by `style` or a [`TextModifier`] is not registered
-    /// on `document`.
+    /// Returns an error if a font used by `style`, a line, or an item is not registered on
+    /// `document`.
     pub fn apply_max_width(
         &mut self,
         max_width: Pt,
@@ -476,7 +496,7 @@ impl From<String> for TextLine {
     fn from(text: String) -> Self {
         Self {
             items: vec![TextItem::new(text)],
-            modifiers: Vec::new(),
+            style: None,
         }
     }
 }
@@ -489,7 +509,7 @@ impl From<&str> for TextLine {
     fn from(text: &str) -> Self {
         Self {
             items: vec![TextItem::new(text)],
-            modifiers: Vec::new(),
+            style: None,
         }
     }
 }
@@ -497,7 +517,7 @@ fn str_to_lines(text: &str) -> Vec<TextLine> {
     text.lines()
         .map(|line| TextLine {
             items: vec![TextItem::new(line)],
-            modifiers: Vec::new(),
+            style: None,
         })
         .collect()
 }
@@ -533,7 +553,7 @@ pub(super) fn reenter_text(
         }
         .into(),
     );
-    // Re-set font (will be overridden by Q if inside a modifier block)
+    // Re-set font (will be overridden by Q if inside a style override)
     writer.add_operation(
         TextOperations::TextFont,
         vec![state.font.clone().into(), font_size.into()],

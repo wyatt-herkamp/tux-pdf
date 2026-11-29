@@ -432,27 +432,25 @@ impl PdfDocument {
         fonts: &PdfFontMap,
         out: &mut Vec<(String, u16)>,
     ) {
-        use crate::graphics::text::TextModifier;
-
         for object in objects {
             let PdfObject::TextBlock(block) = object else {
                 continue;
             };
 
-            // Determine the default font for this block
-            let default_font_ref = &block.style.font_ref;
+            let block_font_ref = block.style.effective_font_ref();
 
             for line in block.content.iter() {
+                let line_font_ref = line
+                    .style
+                    .as_ref()
+                    .and_then(|style| style.font_ref.as_ref())
+                    .unwrap_or(block_font_ref);
                 for item in &line.items {
-                    // Check if this item overrides the font
                     let font_ref = item
-                        .modifiers
-                        .iter()
-                        .find_map(|m| match m {
-                            TextModifier::Font(f) => Some(f),
-                            _ => None,
-                        })
-                        .unwrap_or(default_font_ref);
+                        .style
+                        .as_ref()
+                        .and_then(|style| style.font_ref.as_ref())
+                        .unwrap_or(line_font_ref);
 
                     let FontRef::External(font_id) = font_ref else {
                         continue;

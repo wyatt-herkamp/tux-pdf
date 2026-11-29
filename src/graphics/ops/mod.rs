@@ -10,7 +10,7 @@ use tux_pdf_low::{
 };
 
 use super::{
-    GraphicStyles, TextBlock, TextOperations, form::PdfForm, group::GraphicItems, image::PdfImage,
+    GraphicStyle, TextBlock, TextOperations, form::PdfForm, group::GraphicItems, image::PdfImage,
 };
 /// Operations that can occur in a PDF page
 #[derive(Debug, Clone, PartialEq)]
@@ -21,8 +21,8 @@ pub enum PdfObject {
     NewLine,
     /// A line, shape, or group of graphics.
     Graphics(GraphicItems),
-    /// Graphics state styles that apply to the objects that follow.
-    Styles(GraphicStyles),
+    /// A graphics style that applies to the objects that follow.
+    Style(GraphicStyle),
     /// An image.
     Image(PdfImage),
     /// A form `XObject`.
@@ -45,8 +45,8 @@ impl PdfObjectType for PdfObject {
             PdfObject::Graphics(graphic) => {
                 graphic.write(resources, writer)?;
             }
-            PdfObject::Styles(styles) => {
-                styles.write(resources, writer)?;
+            PdfObject::Style(style) => {
+                style.write(resources, writer)?;
             }
             PdfObject::Image(pdf_image_operation) => {
                 pdf_image_operation.write(resources, writer)?;
@@ -63,7 +63,7 @@ impl PdfObjectType for PdfObject {
             PdfObject::TextBlock(block) => block.calculate_number_of_pdf_objects(),
             PdfObject::NewLine => 1,
             PdfObject::Graphics(graphic) => graphic.calculate_number_of_pdf_objects(),
-            PdfObject::Styles(styles) => styles.calculate_number_of_pdf_objects(),
+            PdfObject::Style(style) => style.calculate_number_of_pdf_objects(),
             PdfObject::Image(pdf_image_operation) => {
                 pdf_image_operation.calculate_number_of_pdf_objects()
             }

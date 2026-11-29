@@ -27,14 +27,15 @@ impl<'resources> TextBlockState<'resources> {
         resources: &'resources PdfResources,
         styles: &TextStyle,
     ) -> Result<Self, TuxPdfError> {
+        let font_ref = styles.effective_font_ref();
         let font_type = resources
             .fonts
-            .internal_font_type(&styles.font_ref)
-            .ok_or_else(|| TuxPdfError::from(styles.font_ref.clone()))?;
+            .internal_font_type(font_ref)
+            .ok_or_else(|| TuxPdfError::from(font_ref.clone()))?;
         Ok(Self {
             resources,
-            font: styles.font_ref.clone(),
-            font_size: styles.font_size,
+            font: font_ref.clone(),
+            font_size: styles.effective_font_size(),
             font_type,
             word_spacing: styles.word_spacing,
             character_spacing: styles.character_spacing,

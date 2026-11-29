@@ -28,7 +28,7 @@ use super::{
 /// ```
 /// use tux_pdf::{
 ///     document::{BuiltinFont, PdfDocument},
-///     graphics::{LayerType, PdfPosition, TextBlock, TextItem, TextLine, TextStyle},
+///     graphics::{LayerType, PdfPosition, TextBlock, TextItem, TextLayout, TextLine, TextStyle},
 ///     page::{PdfPage, page_sizes::A4},
 ///     units::UnitType,
 /// };
@@ -44,12 +44,8 @@ use super::{
 ///             .add_item(TextItem::new("Mixed "))
 ///             .add_item(TextItem::new("bold").with_font(bold)),
 ///     )
-///     .with_style(TextStyle {
-///         font_ref: helvetica,
-///         font_size: 14.0.pt(),
-///         line_spacing: Some(4.0.pt()),
-///         ..Default::default()
-///     })
+///     .with_style(TextStyle::default().with_font(helvetica).with_font_size(14.0.pt()))
+///     .with_layout(TextLayout::default().with_line_spacing(4.0.pt()))
 ///     .with_position(PdfPosition::new(20.0.pt(), 780.0.pt()));
 ///
 /// let mut page = PdfPage::new_from_page_size(A4);
@@ -62,8 +58,10 @@ use super::{
 pub struct TextBlock {
     /// Each Entry is a line of text
     pub content: TextBlockContent,
-    /// Font, size, color, spacing, and wrapping for the whole block.
+    /// Font, size, color, and spacing for the whole block.
     pub style: TextStyle,
+    /// Wrapping and line spacing.
+    pub layout: TextLayout,
 
     /// The position of the text block
     ///
@@ -96,7 +94,7 @@ impl LayoutItemType for TextBlock {
     }
 
     fn set_max_size(&mut self, size: Size<Option<Pt>>) -> Result<(), TuxPdfError> {
-        self.style.max_width = size.width;
+        self.layout.max_width = size.width;
         Ok(())
     }
 
@@ -143,6 +141,11 @@ impl TextBlock {
         self.content = self.content.add_line(line);
         self
     }
+    /// Replaces the block's layout.
+    pub fn with_layout(mut self, layout: TextLayout) -> Self {
+        self.layout = layout;
+        self
+    }
     /// Sets the starting position of the block.
     pub fn with_position(mut self, position: PdfPosition) -> Self {
         self.position = position;
@@ -150,12 +153,12 @@ impl TextBlock {
     }
     /// Sets the font. The font must be registered on the document.
     pub fn with_font(mut self, font: crate::document::FontRef) -> Self {
-        self.style.font_ref = font;
+        self.style.font_ref = Some(font);
         self
     }
     /// Sets the font size.
     pub fn with_font_size(mut self, font_size: Pt) -> Self {
-        self.style.font_size = font_size;
+        self.style.font_size = Some(font_size);
         self
     }
     fn writer_many(
@@ -170,7 +173,7 @@ impl TextBlock {
         // We reverse the array because the starting position is at the bottom left so we need to start from the bottom
         let mut line_iterator = lines.into_iter().rev().peekable();
         while let Some(line) = line_iterator.next() {
-            let restore = if !line.modifiers.is_empty() {
+            let restore = if line.style.is_some() {
                 writer.push_empty_op(OperationKeys::SaveGraphicsState);
                 true
             } else {
@@ -212,6 +215,7 @@ impl TextBlock {
     }
     fn write_text(
         style: TextStyle,
+        layout: TextLayout,
         mut lines: TextBlockContent,
         position: PdfPosition,
         as_outlines: bool,
@@ -223,11 +227,11 @@ impl TextBlock {
 
         let mut writer_state = TextBlockState::new(resources, &style)?;
         writer_state.as_outlines = as_outlines;
-        if let Some(max_width) = style.max_width {
+        if let Some(max_width) = layout.max_width {
             lines.apply_max_width_inner(max_width, &writer_state)?;
             debug!(?lines, "Lines after applying max width");
         }
-        let line_spacing = style.line_spacing.unwrap_or_default();
+        let line_spacing = layout.line_spacing.unwrap_or_default();
         style.write(resources, writer)?;
 
         let mut cursor = TextCursor {
@@ -257,13 +261,22 @@ impl PdfObjectType for TextBlock {
         let Self {
             content,
             style,
+            layout,
             position,
             draw_as_lines,
         } = self;
         if content.is_empty() {
             return Ok(());
         }
-        Self::write_text(style, content, position, draw_as_lines, resources, writer)
+        Self::write_text(
+            style,
+            layout,
+            content,
+            position,
+            draw_as_lines,
+            resources,
+            writer,
+        )
     }
 }
 impl From<TextBlock> for PdfObject {
@@ -304,7 +317,42 @@ mod tests {
         units::UnitType,
     };
 
-    use super::{TextBlock, TextStyle};
+    use super::{TextBlock, TextItem, TextLayout, TextLine, TextStyle};
+    use crate::{
+        document::BuiltinFont,
+        graphics::{
+            OperationWriter, PdfObjectType,
+            color::{BLACK_RGB, HasColorParams},
+        },
+    };
+    use tux_pdf_low::types::Object;
+
+    #[test]
+    fn item_style_overrides_font_size_and_color() -> anyhow::Result<()> {
+        let mut doc = PdfDocument::new("Item Style");
+        doc.font_map().register_builtin_font(BuiltinFont::Helvetica);
+        let block = TextBlock::default().push_line(
+            TextLine::default()
+                .add_item(TextItem::new("plain "))
+                .add_item(
+                    TextItem::new("big").with_style(
+                        TextStyle::default()
+                            .with_font_size(20f32.pt())
+                            .with_fill_color(BLACK_RGB),
+                    ),
+                ),
+        );
+        let mut writer = OperationWriter::default();
+        block.write(&doc.resources, &mut writer)?;
+        let ops = writer.operations();
+
+        let big_font = ops
+            .iter()
+            .any(|op| op.operation == "Tf" && op.arguments.get(1) == Some(&Object::Real(20.0)));
+        assert!(big_font, "{ops:?}");
+        assert!(ops.iter().any(|op| op.operation == "rg"), "{ops:?}");
+        Ok(())
+    }
     #[test]
     fn max_width_test() -> anyhow::Result<()> {
         init_logger();
@@ -317,12 +365,10 @@ mod tests {
         let text_block = TextBlock {
             content: "This is a test of the emergency broadcast system. This is only a test."
                 .into(),
-            style: TextStyle {
-                font_ref: roboto,
-                font_size: 12f32.pt(),
-                max_width: Some(100f32.pt()),
-                ..Default::default()
-            },
+            style: TextStyle::default()
+                .with_font(roboto)
+                .with_font_size(12f32.pt()),
+            layout: TextLayout::default().with_max_width(100f32.pt()),
             position: A4.top_left_point()
                 + PdfPosition {
                     x: 10f32.pt(),

@@ -3,8 +3,8 @@ use tux_pdf_low::types::Object;
 use crate::{
     TuxPdfError,
     document::{
-        ExtGraphicsStateId, IdType, PdfResources, PdfXObjectImage, ResourceNotRegistered,
-        XObjectId, XObjectRef,
+        ExtGraphicsStateId, PdfResources, PdfXObjectImage, ResourceNotRegistered, XObjectId,
+        XObjectRef,
     },
     layouts::LayoutItemType,
     units::{Pt, Px},
@@ -246,13 +246,7 @@ impl PdfObjectType for PdfImage {
 
         writer.save_graphics_state();
         if let Some(state) = &self.graphics_state {
-            if resources.graphics_states.get(state).is_none() {
-                return Err(ResourceNotRegistered::ExtGraphicsStateId(state.clone()).into());
-            }
-            writer.add_operation(
-                OperationKeys::SetGraphicsState,
-                vec![Object::name(state.as_str())],
-            );
+            super::styles::write_graphics_state(state, resources, writer)?;
         }
         match placement.clip {
             Some((origin, size)) => {

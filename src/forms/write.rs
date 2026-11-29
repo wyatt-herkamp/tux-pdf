@@ -282,9 +282,9 @@ fn text_entries(style: &FieldTextStyle, dictionary: &mut Dictionary) {
     dictionary.set(
         "DA",
         PdfString::literal_owned(default_appearance(
-            &style.font,
+            &style.font_ref,
             style.font_size.0,
-            &style.color,
+            &style.fill_color,
         )),
     );
     dictionary.set("Q", style.alignment.quadding());

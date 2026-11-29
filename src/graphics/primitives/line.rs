@@ -2,7 +2,10 @@ use tux_pdf_low::types::Object;
 
 use crate::{
     document::PdfResources,
-    graphics::{OperationWriter, PdfObjectType, points_to_object_array},
+    graphics::{
+        GraphicStyle, OperationWriter, PdfObjectType, points_to_object_array,
+        styles::write_with_style,
+    },
     units::Pt,
     utils::copy_into,
 };
@@ -21,6 +24,15 @@ pub struct StraightLine<U = Pt> {
     pub points: Vec<PdfPosition<U>>,
     /// Whether the line should automatically be closed
     pub is_closed: bool,
+    /// Style applied to this line only.
+    pub style: Option<GraphicStyle>,
+}
+impl<U> StraightLine<U> {
+    /// Sets the style for this line.
+    pub fn with_style(mut self, style: GraphicStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
 }
 impl<T> From<Vec<T>> for StraightLine
 where
@@ -45,34 +57,29 @@ where
         let start = points.remove(0);
         Self {
             start,
-            points: points.into_iter().collect(),
+            points,
             is_closed,
+            style: None,
         }
     }
 }
 impl PdfObjectType for StraightLine {
     fn write(
         self,
-        _: &PdfResources,
+        resources: &PdfResources,
         writer: &mut OperationWriter,
     ) -> Result<(), crate::TuxPdfError> {
         if self.points.is_empty() {
             return Ok(());
         }
-        writer.add_operation(PathConstructionOperators::PathMoveTo, self.start.into());
-
-        for point in self.points.iter() {
-            let point = *point;
-            writer.add_operation(PathConstructionOperators::PathLineTo, point.into());
-        }
-
-        if self.is_closed {
-            writer.push_empty_op(PathPaintOperationKeys::StrokeClose);
-        } else {
-            writer.push_empty_op(PathPaintOperationKeys::Stroke);
-        }
-
-        Ok(())
+        write_with_style(self.style.as_ref(), resources, writer, |writer| {
+            writer.add_operation(PathConstructionOperators::PathMoveTo, self.start.into());
+            for point in self.points {
+                writer.add_operation(PathConstructionOperators::PathLineTo, point.into());
+            }
+            write_stroke_end(self.is_closed, writer);
+            Ok(())
+        })
     }
 }
 
@@ -170,31 +177,43 @@ pub struct Line {
     pub points: Vec<LinePoint>,
     /// Whether the line should automatically be closed
     pub is_closed: bool,
+    /// Style applied to this line only.
+    pub style: Option<GraphicStyle>,
+}
+impl Line {
+    /// Sets the style for this line.
+    pub fn with_style(mut self, style: GraphicStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+}
+
+fn write_stroke_end(is_closed: bool, writer: &mut OperationWriter) {
+    if is_closed {
+        writer.push_empty_op(PathPaintOperationKeys::StrokeClose);
+    } else {
+        writer.push_empty_op(PathPaintOperationKeys::Stroke);
+    }
 }
 
 impl PdfObjectType for Line {
     fn write(
         self,
-        _: &PdfResources,
+        resources: &PdfResources,
         writer: &mut OperationWriter,
     ) -> Result<(), crate::TuxPdfError> {
         if self.points.is_empty() {
             return Ok(());
         }
-        writer.add_operation(PathConstructionOperators::PathMoveTo, self.start.into());
-
-        for point in self.points.iter() {
-            let (key, operands) = point.into();
-            writer.add_operation(key, operands);
-        }
-
-        if self.is_closed {
-            writer.push_empty_op(PathPaintOperationKeys::StrokeClose);
-        } else {
-            writer.push_empty_op(PathPaintOperationKeys::Stroke);
-        }
-
-        Ok(())
+        write_with_style(self.style.as_ref(), resources, writer, |writer| {
+            writer.add_operation(PathConstructionOperators::PathMoveTo, self.start.into());
+            for point in self.points.iter() {
+                let (key, operands) = point.into();
+                writer.add_operation(key, operands);
+            }
+            write_stroke_end(self.is_closed, writer);
+            Ok(())
+        })
     }
 }
 impl From<StraightLine> for Line {
@@ -203,6 +222,7 @@ impl From<StraightLine> for Line {
             start: value.start,
             points: value.points.into_iter().map(LinePoint::from).collect(),
             is_closed: value.is_closed,
+            style: value.style,
         }
     }
 }

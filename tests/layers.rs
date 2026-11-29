@@ -28,7 +28,7 @@ pub fn one_page_two_layers() -> anyhow::Result<()> {
         let layer_one_text = TextBlock::from("I am on layer 1")
             .with_position((250f32.pt(), 250f32.pt()).into())
             .with_style(TextStyle {
-                font_ref: font.clone(),
+                font_ref: Some(font.clone()),
                 ..Default::default()
             });
         let layer_one_ref = doc.create_layer("Layer 1");
@@ -41,7 +41,7 @@ pub fn one_page_two_layers() -> anyhow::Result<()> {
         let layer_two_text = TextBlock::from("I am on layer 2")
             .with_position((250f32.pt(), 300f32.pt()).into())
             .with_style(TextStyle {
-                font_ref: roboto_font_ref,
+                font_ref: Some(roboto_font_ref),
                 ..Default::default()
             });
 

@@ -3,7 +3,7 @@ use tux_pdf::{
     TuxPdfError,
     document::{ResourceNotRegistered, SpotColorDefinition},
     graphics::{
-        GraphicStyles, GraphicsGroup, LayerType,
+        GraphicStyle, GraphicsGroup, LayerType,
         color::{Cmyk, Color, SpotColor},
         shapes::PaintedRect,
     },
@@ -15,7 +15,7 @@ mod test_utils;
 fn filled_rect(x: f32, y: f32, fill: Color) -> GraphicsGroup {
     GraphicsGroup {
         items: vec![PaintedRect::new(x.pt(), y.pt(), 100f32.pt(), 100f32.pt()).into()],
-        styles: Some(GraphicStyles {
+        style: Some(GraphicStyle {
             fill_color: Some(fill),
             ..Default::default()
         }),
@@ -113,7 +113,7 @@ fn form_xobject_drawn_twice() -> anyhow::Result<()> {
     form.add_to_layer(
         TextBlock::from("Stamp")
             .with_style(TextStyle {
-                font_ref: font,
+                font_ref: Some(font),
                 ..Default::default()
             })
             .with_position(PdfPosition::new(10f32.pt(), 105f32.pt())),
@@ -152,8 +152,8 @@ fn text_drawn_as_lines() -> anyhow::Result<()> {
 
     let mut page = PdfPage::new_from_page_size(A4);
     let style = TextStyle {
-        font_ref: roboto,
-        font_size: 32f32.pt(),
+        font_ref: Some(roboto),
+        font_size: Some(32f32.pt()),
         ..Default::default()
     };
     page.add_to_layer(
@@ -184,7 +184,7 @@ fn builtin_font_cannot_draw_as_lines() {
         .register_builtin_font(BuiltinFont::Helvetica);
     let mut page = PdfPage::new_from_page_size(A4);
     let mut text = TextBlock::from("Hello").with_style(TextStyle {
-        font_ref: helvetica,
+        font_ref: Some(helvetica),
         ..Default::default()
     });
     text.draw_as_lines = true;

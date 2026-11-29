@@ -28,8 +28,8 @@ fn label(page: &mut PdfPage, font: &FontRef, text: &str, x: f32, y: f32) -> anyh
         TextBlock::from(text)
             .with_position(PdfPosition::new(x.pt(), y.pt()))
             .with_style(TextStyle {
-                font_ref: font.clone(),
-                font_size: 11f32.pt(),
+                font_ref: Some(font.clone()),
+                font_size: Some(11f32.pt()),
                 ..Default::default()
             }),
     )?;
@@ -77,9 +77,9 @@ fn text_fields() -> anyhow::Result<()> {
             .with_value("Multiline text wraps onto as many lines as the field allows.\nA newline starts a new paragraph.")
             .with_widget(
                 WidgetStyle::new(rect(160.0, 520.0, 300.0, 90.0))
-                    .with_background_color(Color::Rgb(Rgb::new_no_profile(0.95, 0.95, 1.0)))
+                    .with_fill_color(Color::Rgb(Rgb::new_no_profile(0.95, 0.95, 1.0)))
                     .with_border_style(BorderStyle::Inset)
-                    .with_border_width(2f32.pt()),
+                    .with_stroke_width(2f32.pt()),
             ),
     );
     label(&mut page, &helvetica, "Read only", 72.0, 486.0)?;

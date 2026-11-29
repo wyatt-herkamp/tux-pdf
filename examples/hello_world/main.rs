@@ -38,8 +38,8 @@ pub fn main() -> anyhow::Result<()> {
     page.add_to_layer(image)?;
     let text = TextBlock::from("Hello World")
         .with_style(TextStyle {
-            font_ref: roboto_font_ref,
-            font_size: 12.0.pt(),
+            font_ref: Some(roboto_font_ref),
+            font_size: Some(12.0.pt()),
             ..Default::default()
         })
         .with_position(PdfPosition::new(10.0.pt(), 800.0.pt()));

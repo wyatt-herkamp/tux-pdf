@@ -5,14 +5,13 @@ use tux_pdf::{
     TuxPdfError,
     document::{PdfDocument, static_font::StaticTtfFace},
     graphics::{
-        TextStyle,
+        GraphicStyle, TextStyle,
         color::{BLACK_RGB, GRAY_RGB, WHITE_RGB},
         styles::Margin,
     },
-    layouts::table::builder::{GridStyleGroup, TableColumnMaxWidth},
+    layouts::table::builder::TableColumnMaxWidth,
     layouts::table::{
-        Column, ColumnStyle, Row, RowStyles, Table, TablePageRules, TableStyles,
-        TableValueWithStyle,
+        Column, ColumnStyle, Row, RowStyle, Table, TablePageRules, TableStyle, TableValueWithStyle,
     },
     page::{PdfPage, page_sizes::A4},
     units::{Pt, UnitType},
@@ -68,17 +67,11 @@ fn main() -> anyhow::Result<()> {
     let table = Table {
         columns,
         rows,
-        styles: TableStyles {
-            text_styles: TextStyle {
-                font_ref: roboto,
-                font_size: 15f32.pt(),
-                ..Default::default()
-            },
-            outer_styles: Some(GridStyleGroup {
-                background_color: None,
-                border_color: Some(BLACK_RGB),
-                border_width: Some(1f32.pt()),
-            }),
+        style: TableStyle {
+            text: TextStyle::default()
+                .with_font(roboto)
+                .with_font_size(15f32.pt()),
+            outer: Some(GraphicStyle::stroke(BLACK_RGB, 1f32.pt())),
             ..Default::default()
         },
         new_page: table_page,
@@ -108,7 +101,7 @@ fn read_csv(file: &PathBuf) -> anyhow::Result<(Vec<Column>, Vec<Row>)> {
         .into_iter()
         .map(|value| Column {
             header: value.into(),
-            styles: Some(ColumnStyle {
+            style: Some(ColumnStyle {
                 max_width: Some(TableColumnMaxWidth::Fixed(width_per_column)),
                 ..Default::default()
             }),
@@ -134,18 +127,12 @@ fn read_csv(file: &PathBuf) -> anyhow::Result<(Vec<Column>, Vec<Row>)> {
             );
             std::process::exit(1);
         }
-        let styles = if index % 2 == 0 {
-            Some(RowStyles {
-                background_color: Some(GRAY_RGB),
-                ..Default::default()
-            })
-        } else {
-            Some(RowStyles {
-                background_color: Some(WHITE_RGB),
-                ..Default::default()
-            })
-        };
-        let row = Row { values, styles };
+        let background = if index % 2 == 0 { GRAY_RGB } else { WHITE_RGB };
+        let style = Some(RowStyle {
+            graphic: GraphicStyle::fill(background),
+            ..Default::default()
+        });
+        let row = Row { values, style };
         rows.push(row);
     }
 

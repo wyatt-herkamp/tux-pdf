@@ -4,20 +4,21 @@ use tux_pdf_low::types::Object;
 
 use crate::{
     graphics::{
-        OperationWriter, PdfObjectType, PdfPosition,
+        GraphicStyle, OperationWriter, PdfObjectType, PdfPosition,
         primitives::{
             PaintMode, PathConstructionOperators, PathPaintOperationKeys, Polygon, StraightLine,
             WindingOrder,
         },
         size::Size,
+        styles::write_with_style,
     },
     units::{Pt, UnitType},
     utils::copy_into,
 };
 /// A rectangle drawn with the `re` operator and then filled, stroked, or used as a clip.
 ///
-/// Fill and stroke colors come from the current graphics state, for example from a
-/// [`GraphicsGroup`](crate::graphics::GraphicsGroup)'s styles.
+/// Colors come from [`style`](Self::style) when it is set, otherwise from the current
+/// graphics state, for example a [`GraphicsGroup`](crate::graphics::GraphicsGroup)'s style.
 #[derive(Debug, Default, PartialEq, Clone)]
 pub struct PaintedRect<U = Pt> {
     /// Lower left corner of the rectangle
@@ -27,7 +28,12 @@ pub struct PaintedRect<U = Pt> {
     /// Winding rule used when filling or clipping.
     pub winding_order: WindingOrder,
     /// Whether the rectangle is filled, stroked, both, or used as a clip.
-    pub paint_mode: PaintMode,
+    ///
+    /// When `None`, the mode follows the colors set on [`style`](Self::style), falling back
+    /// to [`PaintMode::Fill`].
+    pub paint_mode: Option<PaintMode>,
+    /// Style applied to this rectangle only.
+    pub style: Option<GraphicStyle>,
 }
 
 impl<U> From<(PdfPosition<U>, Size<U>)> for PaintedRect<U>
@@ -56,8 +62,19 @@ impl PaintedRect {
     }
     /// Sets the paint mode.
     pub fn with_mode(mut self, mode: PaintMode) -> Self {
-        self.paint_mode = mode;
+        self.paint_mode = Some(mode);
         self
+    }
+    /// Sets the style for this rectangle.
+    pub fn with_style(mut self, style: GraphicStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+    /// The paint mode used when drawing.
+    pub fn effective_paint_mode(&self) -> PaintMode {
+        self.paint_mode
+            .or_else(|| self.style.as_ref().and_then(GraphicStyle::paint_mode))
+            .unwrap_or_default()
     }
     /// Sets the winding rule.
     pub fn with_winding_order(mut self, order: WindingOrder) -> Self {
@@ -103,52 +120,21 @@ impl PaintedRect {
 impl PdfObjectType for PaintedRect {
     fn write(
         self,
-        _: &crate::document::PdfResources,
+        resources: &crate::document::PdfResources,
         writer: &mut OperationWriter,
     ) -> Result<(), crate::TuxPdfError> {
+        let paint_mode = self.effective_paint_mode();
         let Size { width, height } = self.size;
         let PdfPosition { x, y } = self.position;
-        writer.add_operation(
-            PathConstructionOperators::PathRectangle,
-            vec![x.into(), y.into(), width.into(), height.into()],
-        );
-        writer.add_operation(self.paint_mode.operation_key(self.winding_order), vec![]);
-        writer.add_operation(PathPaintOperationKeys::PathPaintEnd, vec![]);
-
-        Ok(())
-    }
-}
-
-/// Corner rounding for a rectangle. Not used when drawing yet.
-pub struct RectangleStyle {
-    /// Curves the corners of the rectangle
-    pub top_left_radius: Option<f32>,
-    /// Radius of the top-right corner.
-    pub top_right_radius: Option<f32>,
-    /// Radius of the bottom-left corner.
-    pub bottom_left_radius: Option<f32>,
-    /// Radius of the bottom-right corner.
-    pub bottom_right_radius: Option<f32>,
-}
-
-/// A style that may set a fill and/or outline color.
-pub trait RectangleStyleType {
-    /// Returns `true` if a fill color is set.
-    fn has_fill_color(&self) -> bool;
-    /// Returns `true` if an outline color is set.
-    fn has_outline_color(&self) -> bool;
-
-    /// Picks the paint mode from the colors that are set, or `None` if neither is.
-    fn paint_mode(&self) -> Option<PaintMode> {
-        if self.has_fill_color() && self.has_outline_color() {
-            Some(PaintMode::FillStroke)
-        } else if self.has_fill_color() {
-            Some(PaintMode::Fill)
-        } else if self.has_outline_color() {
-            Some(PaintMode::Stroke)
-        } else {
-            None
-        }
+        write_with_style(self.style.as_ref(), resources, writer, |writer| {
+            writer.add_operation(
+                PathConstructionOperators::PathRectangle,
+                vec![x.into(), y.into(), width.into(), height.into()],
+            );
+            writer.add_operation(paint_mode.operation_key(self.winding_order), vec![]);
+            writer.add_operation(PathPaintOperationKeys::PathPaintEnd, vec![]);
+            Ok(())
+        })
     }
 }
 /// A rectangle that does not have any fill just an outline
@@ -205,6 +191,7 @@ impl From<OutlineRect> for StraightLine {
             start,
             points,
             is_closed: true,
+            style: None,
         }
     }
 }

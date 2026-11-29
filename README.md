@@ -100,6 +100,22 @@ Early development. The API is unstable and may change between releases.
 - [ ] Inconsistent shapes system
 - [ ] Inconsistent and confusing styling API
 
+## Comparison With Other Rust PDF Libraries
+
+| Library | Level | Notes |
+| --- | --- | --- |
+| **tux-pdf** | High | Report/invoice oriented: text blocks, tables, flex/grid layouts via Taffy, images, forms. Uses its own writer (`tux-pdf-low`). |
+| [printpdf](https://github.com/fschutt/printpdf) | Mid–High | Mature and widely used. Page/layer drawing API with fonts, images and SVG; newer releases add basic HTML-to-PDF layout. Built on `lopdf`. |
+| [genpdf](https://git.sr.ht/~ireas/genpdf-rs) | High | Document layout (paragraphs, tables, page breaking) on top of `printpdf`. Upstream development has stalled; forks such as `genpdfi` continue it. |
+| [krilla](https://github.com/LaurenzV/krilla) | Mid | Drawing primitives (paths, gradients, masks, glyphs, images, SVG), font subsetting, PDF/A and PDF/UA export. Built on `pdf-writer`. Leaves layout (text wrapping, tables, page breaks) to the user. |
+| [pdf-writer](https://github.com/typst/pdf-writer) | Low | Fast, step-by-step writer for PDF objects and content streams. You handle fonts, layout and resources yourself. |
+| [lopdf](https://github.com/J-F-Liu/lopdf) | Low | Reads, modifies and writes PDF object trees. Best for editing or merging existing PDFs rather than generating documents. |
+| [typst](https://github.com/typst/typst) | Full typesetting | A markup-based typesetting system. A good choice when documents are authored as templates instead of built in code. |
+
+**When to pick tux-pdf:** you're generating data-driven documents in code (reports, invoices, CSV exports, fillable forms) and want tables and layouts without writing a layout engine yourself.
+
+**When to pick something else:** you need a mature, stable API (printpdf), precise graphics and standards compliance such as PDF/A or tagged PDFs (krilla), full control over the PDF objects (pdf-writer), editing existing PDFs (lopdf), or template-driven typesetting (typst).
+
 ## Examples
 
 - [Hello World](examples/hello_world/main.rs): shows hello world and an image.

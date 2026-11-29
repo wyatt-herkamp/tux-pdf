@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/wyatt-herkamp/tux-pdf/compare/tux-pdf-v0.1.0...tux-pdf-v0.2.0) - 2026-11-29
+
+### Fixed
+
+- *(image)* A bunch of image related bug fixes
+
 ## [0.1.0]
 
 Initial release.

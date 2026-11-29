@@ -1,0 +1,24 @@
+[package]
+name = "tux-pdf-showcase"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Example PDFs for the tux-pdf showcase site, compiled to wasm"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+tux-pdf = { path = "../..", default-features = false }
+anyhow = "1"
+csv = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+serde = { version = "1", features = ["derive"] }
+serde_bytes = "0.11"
+serde-wasm-bindgen = "0.6"
+wasm-bindgen = "0.2"
+console_error_panic_hook = "0.1"
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-Oz", "--enable-bulk-memory", "--enable-nontrapping-float-to-int"]

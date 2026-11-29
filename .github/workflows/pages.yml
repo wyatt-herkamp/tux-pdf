@@ -1,0 +1,62 @@
+name: Pages
+
+# Publishes the showcase site at / and rustdoc at /docs/.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: site/web/package-lock.json
+      - name: Build docs
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc -p tux-pdf -p tux-pdf-low --no-deps --all-features
+      - name: Build site
+        working-directory: site/web
+        run: |
+          npm ci
+          npm run build
+      - name: Add docs to site
+        run: |
+          cp -r target/doc site/web/dist/docs
+          # rustdoc doesn't generate a root index for workspaces
+          echo '<meta http-equiv="refresh" content="0; url=tux_pdf/index.html">' > site/web/dist/docs/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

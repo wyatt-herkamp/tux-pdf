@@ -4,3 +4,7 @@ tests/output
 flamegraph.svg
 perf.data
 perf.data.old
+site/web/node_modules/
+site/web/node_modules
+site/web/dist
+site/web/src/pkg

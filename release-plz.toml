@@ -3,6 +3,11 @@ changelog_update = true
 git_release_enable = true
 pr_labels = ["release"]
 
+# The wasm showcase site crate is never published.
+[[package]]
+name = "tux-pdf-showcase"
+release = false
+
 [changelog]
 protect_breaking_commits = true
 # Same as release-plz's default body, but strips the `<!-- n -->` prefixes used to order groups.

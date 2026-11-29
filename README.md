@@ -63,6 +63,10 @@ tux-pdf = { version = "0.1", default-features = false, features = ["svg", "taffy
 
 or keep it and enable [getrandom's `wasm_js` backend](https://docs.rs/getrandom/#webassembly-support) in your own crate. Write output with `PdfDocument::save_to` into any `std::io::Write`, such as a `Vec<u8>`. Call `PdfDocument::set_deterministic_seed` when you need reproducible output.
 
+### Playground
+
+[wyatt-herkamp.github.io/tux-pdf](https://wyatt-herkamp.github.io/tux-pdf/) builds example documents in the browser with tux-pdf compiled to WebAssembly. Its source is in `site/`; run it locally with `cd site/web && npm install && npm run dev`.
+
 ### Workspace
 
 - `tux-pdf`: the high-level document API.

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1](https://github.com/wyatt-herkamp/tux-pdf/compare/tux-pdf-low-v0.1.0...tux-pdf-low-v0.1.1) - 2026-11-29
+
+### Added
+
+- *(forms)* Add form support
+
 ## [0.1.0]
 
 Initial release.

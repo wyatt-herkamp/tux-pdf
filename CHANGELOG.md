@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/wyatt-herkamp/tux-pdf/compare/tux-pdf-v0.1.0...tux-pdf-v0.2.0) - 2026-11-29
+
+### Added
+
+- *(shapes)* Improve Shapes and Add more shapes
+- *(styling)* Improve styling api design.
+- *(forms)* Add form support
+- *(image)* Add image placement features.
+- Add deterministic seed for reproducible resource IDs
+
+### Fixed
+
+- A lot of bug fixes
+- Wasm support
+- *(image)* A bunch of image related bug fixes
+
+### Maintenance
+
+- Example Website
+- PDF Lib Comparison
+- README update
+
 ### Added
 
 - `Circle`, `Ellipse`, `Triangle`, `Polygon` (with `regular` and `star` constructors, and holes via extra rings) and a general `Path` shape.

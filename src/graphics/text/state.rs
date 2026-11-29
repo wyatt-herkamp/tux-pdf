@@ -1,7 +1,7 @@
 use crate::{
     TuxPdfError,
     document::{FontRef, FontRenderSizeParams, InternalFontTypes, PdfResources},
-    graphics::OperationWriter,
+    graphics::{OperationWriter, color::Color},
     units::Pt,
     utils::IsEmpty,
 };
@@ -19,6 +19,8 @@ pub(crate) struct TextBlockState<'resources> {
     pub(crate) word_spacing: Option<Pt>,
     pub(crate) character_spacing: Option<Pt>,
     pub(crate) text_rise: Option<Pt>,
+    pub(crate) fill_color: Option<Color>,
+    pub(crate) stroke_color: Option<Color>,
     /// Draw glyphs as filled paths instead of text.
     pub(crate) as_outlines: bool,
 }
@@ -40,6 +42,8 @@ impl<'resources> TextBlockState<'resources> {
             word_spacing: styles.word_spacing,
             character_spacing: styles.character_spacing,
             text_rise: styles.text_rise,
+            fill_color: styles.fill_color.clone(),
+            stroke_color: styles.stroke_color.clone(),
             as_outlines: false,
         })
     }
@@ -51,6 +55,8 @@ impl<'resources> TextBlockState<'resources> {
             word_spacing: None,
             character_spacing: None,
             text_rise: None,
+            fill_color: None,
+            stroke_color: None,
         }
     }
 }
@@ -77,6 +83,8 @@ pub(crate) struct UpdatingTextBlockState<'state, 'resources> {
     pub(crate) word_spacing: Option<Pt>,
     pub(crate) character_spacing: Option<Pt>,
     pub(crate) text_rise: Option<Pt>,
+    pub(crate) fill_color: Option<Color>,
+    pub(crate) stroke_color: Option<Color>,
 }
 impl IsEmpty for UpdatingTextBlockState<'_, '_> {
     fn is_empty(&self) -> bool {
@@ -85,6 +93,8 @@ impl IsEmpty for UpdatingTextBlockState<'_, '_> {
             && self.word_spacing.is_none()
             && self.character_spacing.is_none()
             && self.text_rise.is_none()
+            && self.fill_color.is_none()
+            && self.stroke_color.is_none()
     }
 }
 impl<'resources> UpdatingTextBlockState<'_, 'resources> {
@@ -123,6 +133,10 @@ impl<'resources> UpdatingTextBlockState<'_, 'resources> {
             word_spacing: self.word_spacing.or(self.original.word_spacing),
             character_spacing: self.character_spacing.or(self.original.character_spacing),
             text_rise: self.text_rise.or(self.original.text_rise),
+            fill_color: self.fill_color.or_else(|| self.original.fill_color.clone()),
+            stroke_color: self
+                .stroke_color
+                .or_else(|| self.original.stroke_color.clone()),
             as_outlines: self.original.as_outlines,
         };
         Ok(Some(result))

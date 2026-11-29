@@ -31,7 +31,7 @@ pub struct TextStyle {
     /// Defaults to Helvetica. The font must be registered with the document's resources,
     /// even if it is built in.
     pub font_ref: Option<FontRef>,
-    /// Fill color of the glyphs. Defaults to the previously set color or black.
+    /// Fill color of the glyphs. Defaults to black; it does not carry over between blocks.
     pub fill_color: Option<Color>,
     /// Stroke color, used when glyph outlines are stroked.
     pub stroke_color: Option<Color>,

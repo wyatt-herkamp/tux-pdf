@@ -18,23 +18,17 @@ use tux_pdf_low::types::Object;
 
 use super::{
     OperationWriter, TextBlockState, TextOperations, TextStyle, state_from_style_override,
-    write_style_override,
+    with_style_override,
 };
 
 /// Tracks the absolute cursor position during text rendering.
 ///
-/// Used when emoji images need to be placed inline, requiring knowledge
-/// of the current absolute position to break out of BT/ET and re-enter.
+/// Emoji, outlines, and `gs` overrides leave the text object, so re-entering it needs the
+/// absolute position.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct TextCursor {
     pub x: Pt,
     pub y: Pt,
-    /// The origin position from the initial BT/Td. After breaking out of BT for emoji,
-    /// we re-enter BT at this origin so that subsequent relative Td operations
-    /// (e.g., line spacing) remain correct.
-    pub origin_x: Pt,
-    #[allow(dead_code)]
-    pub origin_y: Pt,
 }
 
 /// A run of text, optionally with its own style.
@@ -162,31 +156,36 @@ impl TextItem {
         cursor: &mut TextCursor,
     ) -> Result<Size, TuxPdfError> {
         let Self { text, style } = self;
-        let state = write_style_override(
+        with_style_override(
             style.as_ref(),
             current_state,
-            current_state.resources,
             writer,
-        )?;
-
+            cursor,
+            |state, writer, cursor| Self::write_text(&text, state, writer, cursor),
+        )
+    }
+    fn write_text(
+        text: &str,
+        state: &TextBlockState,
+        writer: &mut OperationWriter,
+        cursor: &mut TextCursor,
+    ) -> Result<Size, TuxPdfError> {
         // Check if this item uses a color emoji font with cached glyphs
         if let InternalFontTypes::External(parsed_font) = &state.font_type
             && parsed_font.has_color_glyphs
             && !state.resources.emoji_cache.is_empty()
         {
-            return Self::write_emoji_images(&text, &state, parsed_font, writer, cursor);
+            return Self::write_emoji_images(text, state, parsed_font, writer, cursor);
         }
         if state.as_outlines {
             let InternalFontTypes::External(parsed_font) = &state.font_type else {
                 return Err(TuxPdfError::OutlinesUnavailable);
             };
-            return super::outline::write_outlined_text(&text, &state, parsed_font, writer, cursor);
+            return super::outline::write_outlined_text(text, state, parsed_font, writer, cursor);
         }
 
-        let text_size = state
-            .font_type
-            .calculate_size_of_text(&text, state.as_ref());
-        let text = state.font_type.encode_text(&text);
+        let text_size = state.font_type.calculate_size_of_text(text, state);
+        let text = state.font_type.encode_text(text);
 
         writer.add_operation(
             TextOperations::ShowText,
@@ -316,30 +315,22 @@ impl TextLine {
         writer: &mut OperationWriter,
         cursor: &mut TextCursor,
     ) -> Result<Size, TuxPdfError> {
-        let mut line_size: Size = Size::default();
-        let current_state = write_style_override(
-            self.style.as_ref(),
+        let Self { items, style } = self;
+        with_style_override(
+            style.as_ref(),
             current_state,
-            current_state.resources,
             writer,
-        )?;
-
-        for item in self.items {
-            let restore = if item.style.is_some() {
-                writer.push_empty_op(OperationKeys::SaveGraphicsState);
-                true
-            } else {
-                false
-            };
-            let item_size = item.write(&current_state, writer, cursor)?;
-            if restore {
-                writer.push_empty_op(OperationKeys::RestoreGraphicsState);
-            }
-            line_size.width += item_size.width;
-            line_size.height = line_size.height.max(item_size.height);
-        }
-
-        Ok(line_size)
+            cursor,
+            |state, writer, cursor| {
+                let mut line_size: Size = Size::default();
+                for item in items {
+                    let item_size = item.write(state, writer, cursor)?;
+                    line_size.width += item_size.width;
+                    line_size.height = line_size.height.max(item_size.height);
+                }
+                Ok(line_size)
+            },
+        )
     }
     fn calculate_size_of_text(&self, current_state: &TextBlockState) -> Result<Size, TuxPdfError> {
         let state = state_from_style_override(self.style.as_ref(), current_state)?;
@@ -524,16 +515,22 @@ fn str_to_lines(text: &str) -> Vec<TextLine> {
 
 /// Re-enters text mode after drawing outside a text object.
 ///
-/// `Tm` sets both the text matrix and the text line matrix. Setting the line matrix to
-/// `(origin_x, cursor.y)` keeps a later relative `Td(0, line_height)` at the left margin,
-/// and the following `Td` advances to the cursor.
+/// Positions with `Tm` at the cursor. Line breaks in a block also use absolute `Tm`, so the
+/// text line matrix left behind here does not matter.
 pub(super) fn reenter_text(
     state: &TextBlockState<'_>,
     writer: &mut OperationWriter,
     cursor: &TextCursor,
 ) {
-    let font_size = state.font_size;
     writer.push_empty_op(TextOperations::BeginText);
+    set_text_position(writer, cursor.x, cursor.y);
+    writer.add_operation(
+        TextOperations::TextFont,
+        vec![state.font.clone().into(), state.font_size.into()],
+    );
+}
+
+pub(super) fn set_text_position(writer: &mut OperationWriter, x: Pt, y: Pt) {
     writer.add_operation(
         TextOperations::SetTextMatrix,
         vec![
@@ -541,21 +538,8 @@ pub(super) fn reenter_text(
             Object::Real(0.0),
             Object::Real(0.0),
             Object::Real(1.0),
-            cursor.origin_x.into(),
-            cursor.y.into(),
+            x.into(),
+            y.into(),
         ],
-    );
-    writer.add_operation(
-        TextOperations::TextPosition,
-        PdfPosition {
-            x: cursor.x - cursor.origin_x,
-            y: Pt::default(),
-        }
-        .into(),
-    );
-    // Re-set font (will be overridden by Q if inside a style override)
-    writer.add_operation(
-        TextOperations::TextFont,
-        vec![state.font.clone().into(), font_size.into()],
     );
 }

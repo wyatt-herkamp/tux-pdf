@@ -1,9 +1,5 @@
 use crate::{
-    graphics::{
-        GraphicStyle, Merge, TextStyle,
-        color::{BLACK_RGB, GRAY_RGB},
-        styles::Padding,
-    },
+    graphics::{GraphicStyle, Merge, TextStyle, color::BLACK_RGB, styles::Padding},
     layouts::table::TableColumnMaxWidth,
     units::{Pt, UnitType},
 };
@@ -47,7 +43,7 @@ pub struct TableStyle {
     pub text: TextStyle,
     /// Layered over the row defaults for the header row.
     pub header: Option<RowStyle>,
-    /// Background and border of every row.
+    /// Background and border of every row. Defaults to a black border with no fill.
     pub row: GraphicStyle,
     /// Drawn around every cell. `None` draws no cell boxes unless a column or value sets one.
     pub cell: Option<GraphicStyle>,
@@ -80,15 +76,20 @@ impl Default for TableStyle {
             text: Default::default(),
             cell_padding: Padding::all(5f32.pt()),
             outer: Some(GraphicStyle::stroke(BLACK_RGB, 1f32.pt())),
-            row: GraphicStyle {
-                fill_color: Some(GRAY_RGB),
-                stroke_color: Some(BLACK_RGB),
-                stroke_width: Some(1f32.pt()),
-                ..Default::default()
-            },
+            row: GraphicStyle::stroke(BLACK_RGB, 1f32.pt()),
             repeat_header_on_new_page: true,
             cell: None,
             min_row_height: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TableStyle;
+
+    #[test]
+    fn default_rows_have_no_fill() {
+        assert_eq!(TableStyle::default().row.fill_color, None);
     }
 }

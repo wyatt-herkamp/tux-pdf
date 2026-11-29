@@ -5,12 +5,7 @@ mod style;
 pub use content::*;
 pub use style::*;
 
-use crate::{
-    TuxPdfError,
-    document::PdfResources,
-    graphics::{OperationKeys, PdfPosition},
-    units::Pt,
-};
+use crate::{TuxPdfError, document::PdfResources, graphics::PdfPosition, units::Pt};
 use state::TextBlockState;
 use tracing::debug;
 
@@ -63,12 +58,11 @@ pub struct TextBlock {
     /// Wrapping and line spacing.
     pub layout: TextLayout,
 
-    /// The position of the text block
+    /// The baseline start of the block's last line.
     ///
-    /// ## Note
-    ///
-    /// If the text block contains multiple lines,
-    /// This is just the starting position of the text block
+    /// Earlier lines, including those created by wrapping, stack upward from here. To place
+    /// a block by its top edge, set `position.y` to roughly the top minus
+    /// [`TextBlock::size`]'s height.
     pub position: PdfPosition,
     /// If true, the text will be drawn as filled glyph outlines
     ///
@@ -81,7 +75,7 @@ impl LayoutItemType for TextBlock {
         &mut self,
         document: &crate::document::PdfDocument,
     ) -> Result<Size, TuxPdfError> {
-        self.content.render_size(document, &self.style)
+        self.size(document)
     }
     fn can_resize(&self) -> bool {
         true
@@ -131,6 +125,23 @@ where
 }
 
 impl TextBlock {
+    /// The size the block takes up once drawn, after wrapping to
+    /// [`TextLayout::max_width`] and adding [`TextLayout::line_spacing`] between lines.
+    ///
+    /// # Errors
+    /// Returns an error if a font used by the block is not registered on `document`.
+    pub fn size(&self, document: &crate::document::PdfDocument) -> Result<Size, TuxPdfError> {
+        let mut content = self.content.clone();
+        if let Some(max_width) = self.layout.max_width {
+            content.apply_max_width(max_width, document, &self.style)?;
+        }
+        let mut size = content.render_size(document, &self.style)?;
+        if content.len() > 1 {
+            let gaps = (content.len() - 1) as f32;
+            size.height += self.layout.line_spacing.unwrap_or_default() * gaps;
+        }
+        Ok(size)
+    }
     /// Replaces the block's style.
     pub fn with_style(mut self, style: TextStyle) -> Self {
         self.style = style;
@@ -161,56 +172,26 @@ impl TextBlock {
         self.style.font_size = Some(font_size);
         self
     }
-    fn writer_many(
+    fn write_lines(
         lines: Vec<TextLine>,
         current_state: TextBlockState,
         line_spacing: Pt,
         writer: &mut OperationWriter,
         cursor: &mut TextCursor,
     ) -> Result<(), TuxPdfError> {
-        writer.push_empty_op(OperationKeys::SaveGraphicsState);
         let start_x = cursor.x;
-        // We reverse the array because the starting position is at the bottom left so we need to start from the bottom
+        // The position is the bottom-left, so lines are drawn bottom to top.
         let mut line_iterator = lines.into_iter().rev().peekable();
         while let Some(line) = line_iterator.next() {
-            let restore = if line.style.is_some() {
-                writer.push_empty_op(OperationKeys::SaveGraphicsState);
-                true
-            } else {
-                false
-            };
             let line_size = line.write(&current_state, writer, cursor)?;
-            if restore {
-                writer.push_empty_op(OperationKeys::RestoreGraphicsState);
-            }
             if line_iterator.peek().is_some() {
                 let line_height = line_size.height + line_spacing;
-
                 debug!(?line_height, "Line Height");
-                writer.add_operation(
-                    TextOperations::TextPosition,
-                    PdfPosition {
-                        x: Pt::default(),
-                        y: line_height,
-                    }
-                    .into(),
-                );
-                // Move cursor to next line start
                 cursor.x = start_x;
                 cursor.y += line_height;
+                set_text_position(writer, cursor.x, cursor.y);
             }
         }
-
-        writer.push_empty_op(OperationKeys::RestoreGraphicsState);
-        Ok(())
-    }
-    fn write_one(
-        current_state: TextBlockState,
-        content: TextLine,
-        writer: &mut OperationWriter,
-        cursor: &mut TextCursor,
-    ) -> Result<(), TuxPdfError> {
-        content.write(&current_state, writer, cursor)?;
         Ok(())
     }
     fn write_text(
@@ -222,9 +203,6 @@ impl TextBlock {
         resources: &PdfResources,
         writer: &mut OperationWriter,
     ) -> Result<(), TuxPdfError> {
-        writer.push_empty_op(TextOperations::BeginText);
-        writer.add_operation(TextOperations::TextPosition, position.into());
-
         let mut writer_state = TextBlockState::new(resources, &style)?;
         writer_state.as_outlines = as_outlines;
         if let Some(max_width) = layout.max_width {
@@ -232,23 +210,21 @@ impl TextBlock {
             debug!(?lines, "Lines after applying max width");
         }
         let line_spacing = layout.line_spacing.unwrap_or_default();
+
+        // Keeps this block's color, font, and spacing from carrying over to later content.
+        writer.save_graphics_state();
+        writer.push_empty_op(TextOperations::BeginText);
+        set_text_position(writer, position.x, position.y);
         style.write(resources, writer)?;
 
         let mut cursor = TextCursor {
             x: position.x,
             y: position.y,
-            origin_x: position.x,
-            origin_y: position.y,
         };
-
-        if lines.len() > 1 {
-            Self::writer_many(lines.0, writer_state, line_spacing, writer, &mut cursor)?;
-        } else {
-            let line = lines.0.remove(0);
-            Self::write_one(writer_state, line, writer, &mut cursor)?;
-        }
+        Self::write_lines(lines.0, writer_state, line_spacing, writer, &mut cursor)?;
 
         writer.push_empty_op(TextOperations::EndText);
+        writer.restore_graphics_state();
         Ok(())
     }
 }
@@ -322,7 +298,7 @@ mod tests {
         document::BuiltinFont,
         graphics::{
             OperationWriter, PdfObjectType,
-            color::{BLACK_RGB, HasColorParams},
+            color::{BLACK_RGB, Color, HasColorParams, Rgb},
         },
     };
     use tux_pdf_low::types::Object;
@@ -353,6 +329,117 @@ mod tests {
         assert!(ops.iter().any(|op| op.operation == "rg"), "{ops:?}");
         Ok(())
     }
+    fn ops_for(block: TextBlock, doc: &PdfDocument) -> Vec<tux_pdf_low::content::Operation> {
+        let mut writer = OperationWriter::default();
+        block.write(&doc.resources, &mut writer).unwrap();
+        writer.operations()
+    }
+
+    #[test]
+    fn block_is_wrapped_in_q_and_has_none_inside_text_object() {
+        let mut doc = PdfDocument::new("q/Q");
+        doc.font_map().register_builtin_font(BuiltinFont::Helvetica);
+        let block = TextBlock::from("first\nsecond")
+            .push_line(
+                TextLine::default()
+                    .add_item(TextItem::new("plain "))
+                    .add_item(
+                        TextItem::new("red").with_style(
+                            TextStyle::default()
+                                .with_fill_color(Color::Rgb(Rgb::new_no_profile(1.0, 0.0, 0.0))),
+                        ),
+                    )
+                    .with_style(TextStyle::default().with_font_size(16f32.pt())),
+            )
+            .with_style(TextStyle::default().with_fill_color(BLACK_RGB));
+        let ops = ops_for(block, &doc);
+        let names: Vec<&str> = ops.iter().map(|op| op.operation.as_str()).collect();
+
+        assert_eq!(names.first(), Some(&"q"), "{names:?}");
+        assert_eq!(names.last(), Some(&"Q"), "{names:?}");
+        let mut in_text = false;
+        for name in &names[1..names.len() - 1] {
+            match *name {
+                "BT" => in_text = true,
+                "ET" => in_text = false,
+                "q" | "Q" => assert!(!in_text, "{names:?}"),
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn item_color_override_restores_parent_color() {
+        let mut doc = PdfDocument::new("Restore");
+        doc.font_map().register_builtin_font(BuiltinFont::Helvetica);
+        let red = Color::Rgb(Rgb::new_no_profile(1.0, 0.0, 0.0));
+        let blue = Color::Rgb(Rgb::new_no_profile(0.0, 0.0, 1.0));
+        let block = TextBlock::default()
+            .push_line(
+                TextLine::default()
+                    .add_item(
+                        TextItem::new("red").with_style(TextStyle::default().with_fill_color(red)),
+                    )
+                    .add_item(TextItem::new("blue")),
+            )
+            .with_style(TextStyle::default().with_fill_color(blue));
+        let ops = ops_for(block, &doc);
+        let rg: Vec<&Vec<Object>> = ops
+            .iter()
+            .filter(|op| op.operation == "rg")
+            .map(|op| &op.arguments)
+            .collect();
+        let blue_args = vec![Object::Real(0.0), Object::Real(0.0), Object::Real(1.0)];
+        assert_eq!(rg.len(), 3, "{ops:?}");
+        assert_eq!(rg[2], &blue_args, "{ops:?}");
+    }
+
+    #[test]
+    fn graphics_state_override_leaves_text_object() {
+        let mut doc = PdfDocument::new("gs");
+        doc.font_map().register_builtin_font(BuiltinFont::Helvetica);
+        let state = doc.add_graphics_state(Default::default());
+        let block = TextBlock::default().push_line(TextLine::default().add_item(
+            TextItem::new("faded").with_style(TextStyle::default().with_graphics_state(state)),
+        ));
+        let ops = ops_for(block, &doc);
+        let names: Vec<&str> = ops.iter().map(|op| op.operation.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "q", "BT", "Tm", "Tf", "ET", "q", "gs", "BT", "Tm", "Tf", "Tj", "ET", "Q", "BT",
+                "Tm", "Tf", "ET", "Q"
+            ],
+        );
+    }
+
+    #[test]
+    fn size_includes_wrapping_and_line_spacing() {
+        let mut doc = PdfDocument::new("Size");
+        doc.font_map().register_builtin_font(BuiltinFont::Helvetica);
+        let text = "one two three four five six seven eight nine ten";
+        let unwrapped = TextBlock::from(text).size(&doc).unwrap();
+        let wrapped = TextBlock::from(text)
+            .with_layout(
+                TextLayout::default()
+                    .with_max_width(60f32.pt())
+                    .with_line_spacing(2f32.pt()),
+            )
+            .size(&doc)
+            .unwrap();
+        let line_height = TextStyle::DEFAULT_FONT_SIZE;
+        let lines = ((wrapped.height + 2f32.pt()) / (line_height + 2f32.pt()))
+            .0
+            .round();
+        assert!(lines > 1.0, "{wrapped:?}");
+        assert_eq!(
+            wrapped.height,
+            line_height * lines + 2f32.pt() * (lines - 1.0),
+        );
+        assert!(wrapped.height > unwrapped.height);
+        assert!(wrapped.width <= 60f32.pt());
+    }
+
     #[test]
     fn max_width_test() -> anyhow::Result<()> {
         init_logger();

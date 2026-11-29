@@ -14,6 +14,7 @@ use tux_pdf_low::{
 };
 use utils::{split_alpha, u16_samples_to_big_endian};
 pub mod jpeg;
+mod orientation;
 mod utils;
 use crate::{
     TuxPdfError,
@@ -23,6 +24,7 @@ use crate::{
     },
     units::Px,
 };
+pub use orientation::ImageOrientation;
 
 /// An image to embed in the document. Register it with
 /// [`PdfDocument::add_xobject`](crate::document::PdfDocument::add_xobject).
@@ -32,20 +34,60 @@ pub struct PdfXObjectImage {
     pub image: PdfXObjectImageData,
     /// The alpha channel split out of an RGBA image, as a grayscale image.
     pub mask: Option<PdfXObjectImageData>,
+    /// Resolution stored in the image file. Used to size the image when the
+    /// [`ImageTransform`](crate::graphics::image::ImageTransform) does not set a DPI.
+    pub dpi: Option<f32>,
+    /// How the stored pixels are turned to display upright.
+    pub orientation: ImageOrientation,
 }
 
 impl PdfXObjectImage {
+    /// Wraps image data with no stored DPI and upright orientation.
+    pub fn new(image: PdfXObjectImageData, mask: Option<PdfXObjectImageData>) -> Self {
+        Self {
+            image,
+            mask,
+            dpi: None,
+            orientation: ImageOrientation::Normal,
+        }
+    }
+    /// Sets the resolution used when the drawing transform does not set one.
+    pub fn with_dpi(mut self, dpi: f32) -> Self {
+        self.dpi = Some(dpi);
+        self
+    }
+    /// Sets how the stored pixels are turned to display upright.
+    pub fn with_orientation(mut self, orientation: ImageOrientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+    /// The size of the image as displayed, after [`orientation`](Self::orientation) is applied.
+    pub fn display_size(&self) -> Size<Px> {
+        let size = self.image.size;
+        if self.orientation.swaps_dimensions() {
+            Size {
+                width: size.height,
+                height: size.width,
+            }
+        } else {
+            size
+        }
+    }
     /// Load an image from an image decoder
+    ///
+    /// The decoder's EXIF orientation is kept and applied when the image is drawn.
     ///
     /// # Errors
     /// Returns an error if decoding fails or the image's color type is not supported.
-    pub fn load_from_decoder<T>(image: T) -> Result<Self, TuxPdfError>
+    pub fn load_from_decoder<T>(mut image: T) -> Result<Self, TuxPdfError>
     where
         T: ImageDecoder,
     {
+        let orientation = ImageOrientation::from(image.orientation()?);
         let color_type = image.color_type();
         if matches!(color_type, ColorType::Rgb32F | ColorType::Rgba32F) {
-            return Self::load_from_dynamic_image(DynamicImage::from_decoder(image)?);
+            let image = Self::load_from_dynamic_image(DynamicImage::from_decoder(image)?)?;
+            return Ok(image.with_orientation(orientation));
         }
         let dim = image.dimensions();
         let num_image_bytes = image.total_bytes();
@@ -53,9 +95,11 @@ impl PdfXObjectImage {
         let mut image_data = vec![0; num_image_bytes as usize];
         image.read_image(&mut image_data)?;
         let (image, mask) = PdfXObjectImageData::process_image(color_type, image_data, dim)?;
-        Ok(PdfXObjectImage { image, mask })
+        Ok(PdfXObjectImage::new(image, mask).with_orientation(orientation))
     }
     /// Embed already-encoded JPEG data without decoding it. The bytes are written with `/DCTDecode`.
+    ///
+    /// The JFIF resolution and EXIF orientation are read from the headers.
     ///
     /// # Errors
     /// Returns [`TuxPdfError::JpegHeaderError`] if the JPEG header cannot be read.
@@ -70,6 +114,8 @@ impl PdfXObjectImage {
             return Err(jpeg::JpegHeaderError::UnsupportedBitDepth(info.bits_per_component).into());
         }
         Ok(PdfXObjectImage {
+            dpi: info.dpi,
+            orientation: ImageOrientation::from_exif(info.orientation),
             image: PdfXObjectImageData {
                 size: Size {
                     width: Px(info.width as i64),
@@ -103,7 +149,7 @@ impl PdfXObjectImage {
         let image_data = image.into_bytes();
         let (image, mask) =
             PdfXObjectImageData::process_image(color_type, image_data, (width, height))?;
-        Ok(PdfXObjectImage { image, mask })
+        Ok(PdfXObjectImage::new(image, mask))
     }
 }
 /// One image stream: pixel data plus the properties needed to interpret it.
@@ -328,7 +374,7 @@ mod tests {
     #[test]
     fn luma_alpha_8_splits_mask() {
         let image = DynamicImage::ImageLumaA8(ImageBuffer::from_pixel(2, 1, LumaA([10, 200])));
-        let PdfXObjectImage { image, mask } =
+        let PdfXObjectImage { image, mask, .. } =
             PdfXObjectImage::load_from_dynamic_image(image).unwrap();
         let mask = mask.expect("alpha becomes a soft mask");
         assert_eq!(image.color_space, ColorSpace::Greyscale);
@@ -349,7 +395,7 @@ mod tests {
     fn luma_alpha_16_splits_mask() {
         let image =
             DynamicImage::ImageLumaA16(ImageBuffer::from_pixel(1, 1, LumaA([0x1234, 0xABCD])));
-        let PdfXObjectImage { image, mask } =
+        let PdfXObjectImage { image, mask, .. } =
             PdfXObjectImage::load_from_dynamic_image(image).unwrap();
         let mask = mask.unwrap();
         assert_eq!(image.image_data, [0x12, 0x34]);
@@ -360,7 +406,7 @@ mod tests {
     #[test]
     fn rgba_8_splits_mask() {
         let image = DynamicImage::ImageRgba8(ImageBuffer::from_pixel(1, 1, Rgba([1, 2, 3, 4])));
-        let PdfXObjectImage { image, mask } =
+        let PdfXObjectImage { image, mask, .. } =
             PdfXObjectImage::load_from_dynamic_image(image).unwrap();
         assert_eq!(image.image_data, [1, 2, 3]);
         assert_eq!(mask.unwrap().image_data, [4]);
@@ -373,7 +419,7 @@ mod tests {
             1,
             Rgba([0x0102, 0x0304, 0x0506, 0x0708]),
         ));
-        let PdfXObjectImage { image, mask } =
+        let PdfXObjectImage { image, mask, .. } =
             PdfXObjectImage::load_from_dynamic_image(image).unwrap();
         assert_eq!(image.image_data, [1, 2, 3, 4, 5, 6]);
         assert_eq!(mask.unwrap().image_data, [7, 8]);

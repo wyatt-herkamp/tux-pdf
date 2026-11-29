@@ -79,6 +79,8 @@ operation_keys!(
     CurrentTransformationMatrix => "cm",
     /// Render a xobject
     PaintXObject => "Do",
+    /// Set Graphics State Parameters from an `ExtGState` resource
+    SetGraphicsState => "gs",
     /// Begin a marked-content sequence with a property list (used for optional-content layers)
     BeginLayer => "BDC",
     /// Begin a marked-content sequence

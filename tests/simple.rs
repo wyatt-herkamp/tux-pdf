@@ -187,7 +187,8 @@ pub fn basic_image() -> anyhow::Result<()> {
         }),
         scale_x: Some(2.0),
         scale_y: Some(2.0),
-        dpi: 300.0,
+        dpi: Some(300.0),
+        ..Default::default()
     });
     page.add_to_layer(rotated)?;
 

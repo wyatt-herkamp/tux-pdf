@@ -144,6 +144,8 @@ pub struct Resources {
     pub properties: Option<Dictionary>,
     /// `/ColorSpace`
     pub color_space: Option<ReferenceOrObject<Dictionary>>,
+    /// `/ExtGState`
+    pub ext_g_state: Option<ReferenceOrObject<Dictionary>>,
 }
 impl PdfDirectoryType for Resources {
     fn dictionary_type_key() -> &'static str {
@@ -155,6 +157,7 @@ impl PdfDirectoryType for Resources {
             xobject,
             properties,
             color_space,
+            ext_g_state,
         } = self;
         let mut dict = Dictionary::new();
         if let Some(font) = font {
@@ -168,6 +171,9 @@ impl PdfDirectoryType for Resources {
         }
         if let Some(color_space) = color_space {
             dict.set("ColorSpace", color_space);
+        }
+        if let Some(ext_g_state) = ext_g_state {
+            dict.set("ExtGState", ext_g_state);
         }
         dict
     }

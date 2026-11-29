@@ -157,8 +157,6 @@ impl TextItem {
         let Self { text, modifiers } = self;
         let state = write_modifiers(modifiers, current_state, writer)?;
 
-        debug!(?state, "Text State for Text Item");
-
         // Check if this item uses a color emoji font with cached glyphs
         if let InternalFontTypes::External(parsed_font) = &state.font_type
             && parsed_font.has_color_glyphs

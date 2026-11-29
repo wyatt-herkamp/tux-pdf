@@ -245,10 +245,7 @@ fn pixmap_to_pdf_image(pixmap: resvg::tiny_skia::Pixmap) -> Result<PdfXObjectIma
     };
 
     if !has_alpha {
-        return Ok(PdfXObjectImage {
-            image: image_data,
-            mask: None,
-        });
+        return Ok(PdfXObjectImage::new(image_data, None));
     }
     let mask_data = PdfXObjectImageData {
         size: Size {
@@ -263,10 +260,7 @@ fn pixmap_to_pdf_image(pixmap: resvg::tiny_skia::Pixmap) -> Result<PdfXObjectIma
         smask: None,
         invert_cmyk: false,
     };
-    Ok(PdfXObjectImage {
-        image: image_data,
-        mask: Some(mask_data),
-    })
+    Ok(PdfXObjectImage::new(image_data, Some(mask_data)))
 }
 
 fn rasterize_bitmap_glyph(raster: &[u8]) -> Result<PdfXObjectImage, TuxPdfError> {

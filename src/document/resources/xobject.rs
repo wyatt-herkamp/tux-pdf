@@ -89,6 +89,8 @@ impl XObjectMap {
             xobject: Some(ReferenceOrObject::Reference(writer.xobjects_id())),
             color_space: (!resources.spot_colors.is_empty())
                 .then(|| ReferenceOrObject::Reference(writer.color_spaces_id())),
+            ext_g_state: (!resources.graphics_states.is_empty())
+                .then(|| ReferenceOrObject::Reference(writer.ext_g_states_id())),
             properties: None,
         };
         let resources_id = writer.insert_object(form_resources.into_dictionary().into());
@@ -108,7 +110,9 @@ impl XObjectMap {
         for (id, xobject) in self.map.into_iter() {
             let dictionary: Object = match xobject {
                 XObject::Image(image) => {
-                    let PdfXObjectImage { mut image, mask } = *image;
+                    let PdfXObjectImage {
+                        mut image, mask, ..
+                    } = *image;
                     if let Some(mask) = mask {
                         image.smask = Some(writer.insert_object(Object::from(mask.into_stream()?)));
                     }

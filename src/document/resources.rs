@@ -1,3 +1,4 @@
+mod ext_graphics_state;
 mod font;
 mod icc_profile;
 mod layers;
@@ -7,6 +8,7 @@ use std::fmt::Debug;
 
 pub use crate::utils::random::IdRng;
 
+pub use ext_graphics_state::*;
 pub use font::*;
 pub use icc_profile::*;
 pub use layers::*;
@@ -33,6 +35,9 @@ pub enum ResourceNotRegistered {
     /// A spot color.
     #[error("Spot color not registered: {0:?}")]
     SpotColorId(SpotColorId),
+    /// A graphics state.
+    #[error("Graphics state not registered: {0:?}")]
+    ExtGraphicsStateId(ExtGraphicsStateId),
 }
 impl From<FontRef> for ResourceNotRegistered {
     fn from(font_ref: FontRef) -> Self {
@@ -52,8 +57,8 @@ pub struct PdfResources {
     pub fonts: PdfFontMap,
     /// `XObjects` (forms, images, embedded PDF contents, etc.)
     pub xobjects: XObjectMap,
-    /// Map of explicit extended graphics states
-    //pub extgstates: ExtendedGraphicsStateMap,
+    /// Graphics states such as opacity, applied with `gs`
+    pub graphics_states: ExtGraphicsStateMap,
     /// Map of optional content groups
     pub layers: PdfLayerMap,
     /// Spot colors, written as `Separation` color spaces

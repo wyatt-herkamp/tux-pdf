@@ -78,6 +78,7 @@ impl PdfDocument {
         resources.xobjects.id_rng.seed(seed.wrapping_add(1));
         resources.layers.id_rng.seed(seed.wrapping_add(2));
         resources.spot_colors.id_rng.seed(seed.wrapping_add(3));
+        resources.graphics_states.id_rng.seed(seed.wrapping_add(4));
     }
     /// Shortcut for `&mut self.resources.fonts`, used to register fonts.
     pub fn font_map(&mut self) -> &mut PdfFontMap {
@@ -97,6 +98,12 @@ impl PdfDocument {
     /// [`SpotColor`]: crate::graphics::color::SpotColor
     pub fn add_spot_color(&mut self, definition: SpotColorDefinition) -> SpotColorId {
         self.resources.spot_colors.add_spot_color(definition)
+    }
+    /// Registers a graphics state, such as an opacity, and returns its ID.
+    ///
+    /// Registering an identical state again returns the existing ID.
+    pub fn add_graphics_state(&mut self, state: ExtGraphicsState) -> ExtGraphicsStateId {
+        self.resources.graphics_states.add_graphics_state(state)
     }
     /// Sets how color emoji fonts are rendered in the PDF.
     ///
@@ -198,11 +205,14 @@ impl PdfDocument {
                 }
                 let color_space = (!self.resources.spot_colors.is_empty())
                     .then(|| ReferenceOrObject::Reference(writer.color_spaces_id()));
+                let ext_g_state = (!self.resources.graphics_states.is_empty())
+                    .then(|| ReferenceOrObject::Reference(writer.ext_g_states_id()));
                 let resources = Resources {
                     font: Some(ReferenceOrObject::Reference(writer.font_id())),
                     xobject: Some(ReferenceOrObject::Reference(writer.xobjects_id())),
                     properties: Some(properties),
                     color_space,
+                    ext_g_state,
                 };
                 Some(writer.insert_object(resources.into_dictionary().into()))
             };
@@ -229,6 +239,7 @@ impl PdfDocument {
             fonts,
             xobjects,
             spot_colors,
+            graphics_states,
             ..
         } = mem::take(&mut self.resources);
         let fonts = fonts.dictionary(&mut writer);
@@ -237,6 +248,9 @@ impl PdfDocument {
 
         if !spot_colors.is_empty() {
             writer.color_spaces(spot_colors.dictionary());
+        }
+        if !graphics_states.is_empty() {
+            writer.ext_g_states(graphics_states.dictionary());
         }
 
         let xobjects = xobjects.dictionary(forms, &mut writer)?;
@@ -419,6 +433,7 @@ pub(crate) struct DocumentWriter {
     fonts: Option<ObjectId>,
     xobjects: Option<ObjectId>,
     color_spaces: Option<ObjectId>,
+    ext_g_states: Option<ObjectId>,
     pages: Vec<ObjectId>,
 
     pages_id: Option<ObjectId>,
@@ -444,6 +459,15 @@ impl DocumentWriter {
     pub fn color_spaces_id(&mut self) -> ObjectId {
         *self
             .color_spaces
+            .get_or_insert_with(|| self.document.next_object_id())
+    }
+    pub fn ext_g_states(&mut self, ext_g_states: Dictionary) {
+        let ext_g_states_id = self.ext_g_states_id();
+        self.document.set_object(ext_g_states_id, ext_g_states);
+    }
+    pub fn ext_g_states_id(&mut self) -> ObjectId {
+        *self
+            .ext_g_states
             .get_or_insert_with(|| self.document.next_object_id())
     }
     pub fn insert_object(&mut self, object: Object) -> ObjectId {
@@ -504,6 +528,7 @@ impl DocumentWriter {
             fonts,
             xobjects,
             color_spaces,
+            ext_g_states,
             pages,
             pages_id,
             uses_shared_resources,
@@ -519,6 +544,7 @@ impl DocumentWriter {
                 font: fonts.map(ReferenceOrObject::Reference),
                 xobject: xobjects.map(ReferenceOrObject::Reference),
                 color_space: color_spaces.map(ReferenceOrObject::Reference),
+                ext_g_state: ext_g_states.map(ReferenceOrObject::Reference),
                 ..Default::default()
             };
             if let Some(resources_id) = resources_id {

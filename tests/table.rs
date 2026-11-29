@@ -254,7 +254,7 @@ fn cell_styles_layer_table_column_and_value() -> anyhow::Result<()> {
         .items
         .iter()
         .filter_map(|item| match item {
-            GraphicItems::Rectangle(rect) => rect.style.clone(),
+            GraphicItems::Rectangle(rect) => rect.paint.style.clone(),
             _ => None,
         })
         .collect();

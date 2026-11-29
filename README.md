@@ -73,10 +73,12 @@ Early development. The API is unstable and may change between releases.
   - [ ] Other External Object Types
 - [ ] Graphics
   - [x] Lines
-  - [ ] Shapes
-    - [x] Rectangles
-    - [ ] Circles, Triangles, etc
-  - [ ] Paths
+  - [x] Shapes
+    - [x] Rectangles (including rounded corners)
+    - [x] Circles and ellipses
+    - [x] Triangles, polygons (with holes), regular polygons and stars
+    - [x] Fill, stroke, fill + stroke and clipping with non-zero or even-odd winding
+  - [x] Paths (lines and Bézier curves)
   - [ ] ICC Color Profiles
 - [x] Forms (AcroForm)
   - [x] Text fields, checkboxes, radio groups, choice fields and push buttons
@@ -92,7 +94,6 @@ Early development. The API is unstable and may change between releases.
 ### Known Issues
 
 - [ ] Built-in Fonts are barely supported
-- [ ] Inconsistent shapes system
 
 ## Comparison With Other Rust PDF Libraries
 

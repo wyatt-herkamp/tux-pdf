@@ -1,25 +1,17 @@
 use super::{PdfPosition, operation_keys};
 pub mod ctm;
 mod line;
+mod path;
 pub use line::*;
-/// A closed shape made of one or more rings of points.
-///
-/// Cannot be drawn directly yet; shapes such as [`OutlineRect`](crate::graphics::shapes::OutlineRect)
-/// convert into it.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Polygon {
-    /// 2D Points for the line. The `bool` indicates whether the next point is a bezier control point.
-    pub rings: Vec<Vec<(PdfPosition, bool)>>,
-    /// What type of polygon is this?
-    pub mode: PaintMode,
-    /// Winding order to use for constructing this polygon
-    pub winding_order: WindingOrder,
-}
-
+pub use path::*;
 /// What to do with a path once it is constructed.
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum PaintMode {
-    /// Clip the current path
+    /// Intersect the clipping path with the shape (`W n`) without painting it.
+    ///
+    /// The clip lasts until the enclosing graphics state is restored, so place the clipping
+    /// shape first inside a [`GraphicsGroup`](crate::graphics::GraphicsGroup) followed by the
+    /// items it should mask. A clipping shape's own style is ignored.
     Clip,
     /// Fill the current path
     #[default]
@@ -102,25 +94,20 @@ operation_keys!(PathConstructionOperators => {
     PathMoveTo => "m",
     /// Path Line To
     PathLineTo => "l",
-    /// Cubic Bezier with two points in V1
+    /// Cubic Bézier curve whose first control point is the current point.
     ///
-    /// Look at Figure 17 in the spec
-    ///
-    /// But `v` makes it curve closer to the second point
+    /// Operands: `x2 y2 x3 y3` (second control point, end point). See Figure 17 in the spec.
     BezierCurveTwoV1 => "v",
-    /// Cubic Bezier with two points in V2
+    /// Cubic Bézier curve whose second control point is the end point.
     ///
-    /// Look at Figure 17 in the spec
-    ///
-    /// But `y` makes it curve closer to the first point
+    /// Operands: `x1 y1 x3 y3` (first control point, end point). See Figure 17 in the spec.
     BezierCurveTwoV2 => "y",
-    /// Cubic Bezier with 3 points
+    /// Cubic Bézier curve with both control points given.
     ///
-    /// Look at Figure 16 in the spec
-    ///
-    /// But `c` makes it curve in the middle and sets the new current point to the last point
+    /// Operands: `x1 y1 x2 y2 x3 y3` (first control point, second control point, end point).
+    /// See Figure 16 in the spec.
     BezierCurveFour => "c",
-    /// Append a rectnagle to the current path as a complete subpath
+    /// Append a rectangle to the current path as a complete subpath
     ///
     /// ## Parameters
     /// x - The x coordinate of the lower-left corner of the rectangle

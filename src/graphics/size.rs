@@ -11,7 +11,7 @@ use crate::{
     units::{Mm, Pt, Px},
 };
 
-use super::shapes::OutlineRect;
+use super::shapes::Rect;
 /// A size with the unit as [Pt]
 ///
 /// Wrapped in an Allowing one of the specified units to be undefined
@@ -171,12 +171,12 @@ impl<U> From<(U, U)> for Size<U> {
     }
 }
 
-impl<U> From<Size<U>> for OutlineRect<U>
+impl<U> From<Size<U>> for Rect<U>
 where
     U: Default,
 {
     fn from(size: Size<U>) -> Self {
-        OutlineRect {
+        Rect {
             position: PdfPosition::default(),
             size,
         }

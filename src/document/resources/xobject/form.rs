@@ -8,7 +8,7 @@ use crate::{
     document::PdfResources,
     graphics::{
         LayerType, OperationWriter, PdfObject, PdfObjectType, primitives::ctm::CurTransMat,
-        shapes::OutlineRect,
+        shapes::Rect,
     },
 };
 
@@ -20,7 +20,7 @@ use crate::{
 #[derive(Debug, PartialEq, Clone)]
 pub struct FormXObject {
     /// The form's bounding box in form space. Content outside it is clipped.
-    pub bbox: OutlineRect,
+    pub bbox: Rect,
     /// Maps form space into the space of whatever draws the form. `None` means identity.
     pub matrix: Option<CurTransMat>,
     /// The form's content.
@@ -28,7 +28,7 @@ pub struct FormXObject {
 }
 impl FormXObject {
     /// Creates an empty form with the given bounding box.
-    pub fn new(bbox: OutlineRect) -> Self {
+    pub fn new(bbox: Rect) -> Self {
         Self {
             bbox,
             matrix: None,

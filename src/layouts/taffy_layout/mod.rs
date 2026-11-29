@@ -6,7 +6,7 @@ use crate::{
     document::PdfDocument,
     graphics::{
         GraphicItems, GraphicStyle, GraphicsGroup, HasPosition, LayerType, PdfPosition,
-        color::BLACK_RGB, shapes::OutlineRect, size::Size,
+        color::BLACK_RGB, primitives::PaintMode, shapes::Rectangle, size::Size,
     },
     page::PdfPage,
     units::{Pt, UnitType},
@@ -214,7 +214,7 @@ impl PdfTaffyLayout {
                     y: content_y,
                 }
             };
-            let outline = OutlineRect { position, size };
+            let outline = Rectangle::from((position, size)).with_mode(PaintMode::Stroke);
 
             graphic_items.push(outline.into());
         }
@@ -231,7 +231,7 @@ impl PdfTaffyLayout {
         };
         info!(?position, ?size, "Drawing Grid Outline");
 
-        let grid_outline = OutlineRect::new_from_bottom_left(position, size);
+        let grid_outline = Rectangle::from((position, size)).with_mode(PaintMode::Stroke);
         graphic_items.push(grid_outline.into());
         let graphics_items = GraphicsGroup {
             items: graphic_items,

@@ -10,7 +10,8 @@ use tux_pdf::{
         GraphicStyle, GraphicsGroup, LayerType, PdfPosition, TextBlock,
         color::{Color, Rgb as PdfRgb},
         image::{ImageCrop, ImageFit, ImageRotation, ImageSize, ImageTransform, PdfImage},
-        shapes::{OutlineRect, PaintedRect},
+        primitives::PaintMode,
+        shapes::Rectangle,
         size::Size,
         text::TextStyle,
     },
@@ -87,7 +88,7 @@ fn label(page: &mut PdfPage, font: &FontRef, index: usize, text: &str) -> anyhow
         stroke_color: Some(Color::Rgb(PdfRgb::new_no_profile(0.6, 0.6, 0.6))),
         ..Default::default()
     });
-    outline.add_item(OutlineRect::new_from_bottom_left(origin, CELL));
+    outline.add_item(Rectangle::from((origin, CELL)).with_mode(PaintMode::Stroke));
     page.add_to_layer(outline)?;
     Ok(())
 }
@@ -177,7 +178,7 @@ fn image_placement() -> anyhow::Result<()> {
         fill_color: Some(Color::Rgb(PdfRgb::new_no_profile(0.0, 0.0, 0.0))),
         ..Default::default()
     });
-    stripe.add_item(PaintedRect::new(
+    stripe.add_item(Rectangle::new(
         stripe_origin.x,
         stripe_origin.y + Pt(40.0),
         CELL.width,

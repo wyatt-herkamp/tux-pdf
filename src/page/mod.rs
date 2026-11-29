@@ -2,7 +2,7 @@
 use crate::{
     document::LayerId,
     forms::FormField,
-    graphics::{LayerType, PdfObject, shapes::OutlineRect, size::Size},
+    graphics::{LayerType, PdfObject, shapes::Rect, size::Size},
 };
 
 /// Standard paper sizes such as [`A4`](page_sizes::A4) and [`LETTER`](page_sizes::LETTER).
@@ -18,15 +18,15 @@ pub mod page_sizes;
 #[derive(Debug, Default, PartialEq, Clone)]
 pub struct PdfPage {
     /// The full physical extent of the page.
-    pub media_box: OutlineRect,
+    pub media_box: Rect,
     /// The meaningful content of the page, as intended by its creator.
-    pub art_box: Option<OutlineRect>,
+    pub art_box: Option<Rect>,
     /// The region to clip to in a production environment, including bleed.
-    pub bleed_box: Option<OutlineRect>,
+    pub bleed_box: Option<Rect>,
     /// The intended dimensions of the finished page after trimming.
-    pub trim_box: Option<OutlineRect>,
+    pub trim_box: Option<Rect>,
     /// The visible region shown when the page is displayed or printed.
-    pub crop_box: Option<OutlineRect>,
+    pub crop_box: Option<Rect>,
     /// Clockwise rotation in degrees when displayed. Must be a multiple of 90.
     pub rotate: Option<i64>,
     /// You can think of this as the "content" of the page
@@ -53,22 +53,22 @@ impl PdfPage {
         }
     }
     /// Sets the [crop box](Self::crop_box).
-    pub fn with_crop_box(mut self, crop_box: OutlineRect) -> Self {
+    pub fn with_crop_box(mut self, crop_box: Rect) -> Self {
         self.crop_box = Some(crop_box);
         self
     }
     /// Sets the [art box](Self::art_box).
-    pub fn with_art_box(mut self, art_box: OutlineRect) -> Self {
+    pub fn with_art_box(mut self, art_box: Rect) -> Self {
         self.art_box = Some(art_box);
         self
     }
     /// Sets the [bleed box](Self::bleed_box).
-    pub fn with_bleed_box(mut self, bleed_box: OutlineRect) -> Self {
+    pub fn with_bleed_box(mut self, bleed_box: Rect) -> Self {
         self.bleed_box = Some(bleed_box);
         self
     }
     /// Sets the [trim box](Self::trim_box).
-    pub fn with_trim_box(mut self, trim_box: OutlineRect) -> Self {
+    pub fn with_trim_box(mut self, trim_box: Rect) -> Self {
         self.trim_box = Some(trim_box);
         self
     }

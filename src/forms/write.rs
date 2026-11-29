@@ -349,12 +349,12 @@ mod tests {
     use crate::{
         document::PdfDocument,
         forms::{CheckBox, ChoiceField, FieldBuilder, RadioGroup, TextField},
-        graphics::shapes::OutlineRect,
+        graphics::shapes::Rect,
         units::UnitType,
     };
 
-    fn rect() -> OutlineRect {
-        OutlineRect::new_from_bottom_left((10f32.pt(), 10f32.pt()), (100f32.pt(), 20f32.pt()))
+    fn rect() -> Rect {
+        Rect::new_from_bottom_left((10f32.pt(), 10f32.pt()), (100f32.pt(), 20f32.pt()))
     }
 
     fn write_field(field: FormField) -> (DocumentWriter, WrittenField) {

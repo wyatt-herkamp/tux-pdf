@@ -231,7 +231,7 @@ mod tests {
     use super::*;
     use crate::{
         document::{ExtGraphicsState, PdfDocument},
-        graphics::{color::BLACK_RGB, primitives::StraightLine, shapes::PaintedRect},
+        graphics::{color::BLACK_RGB, primitives::StraightLine, shapes::Rectangle},
         units::UnitType,
     };
 
@@ -253,13 +253,13 @@ mod tests {
             stroke_color: Some(BLACK_RGB),
             ..Default::default()
         };
-        let rect = PaintedRect::new(0f32.pt(), 0f32.pt(), 10f32.pt(), 10f32.pt()).with_style(both);
+        let rect = Rectangle::new(0f32.pt(), 0f32.pt(), 10f32.pt(), 10f32.pt()).with_style(both);
         let ops = operators(rect, &resources);
         assert_eq!(ops.first().map(String::as_str), Some("q"));
         assert_eq!(ops.last().map(String::as_str), Some("Q"));
         assert!(ops.iter().any(|op| op == "B"), "{ops:?}");
 
-        let unstyled = PaintedRect::new(0f32.pt(), 0f32.pt(), 10f32.pt(), 10f32.pt());
+        let unstyled = Rectangle::new(0f32.pt(), 0f32.pt(), 10f32.pt(), 10f32.pt());
         let ops = operators(unstyled, &resources);
         assert!(!ops.iter().any(|op| op == "q"), "{ops:?}");
         assert!(ops.iter().any(|op| op == "f"), "{ops:?}");

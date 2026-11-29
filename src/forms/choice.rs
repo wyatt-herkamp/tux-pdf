@@ -1,6 +1,6 @@
 use crate::{
     document::FontRef,
-    graphics::{color::Color, shapes::OutlineRect},
+    graphics::{color::Color, shapes::Rect},
     units::Pt,
 };
 
@@ -160,7 +160,7 @@ impl ChoiceField {
         self
     }
     /// Moves the widget to `rect`, keeping its styling.
-    pub fn with_rect(mut self, rect: OutlineRect) -> Self {
+    pub fn with_rect(mut self, rect: Rect) -> Self {
         self.widget.rect = rect;
         self
     }

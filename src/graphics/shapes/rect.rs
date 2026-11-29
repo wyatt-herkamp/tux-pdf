@@ -1,257 +1,37 @@
-use std::ops::{Add, Sub};
+use std::ops::{Add, Div, Sub};
 
 use tux_pdf_low::types::Object;
 
 use crate::{
     graphics::{
-        GraphicStyle, OperationWriter, PdfObjectType, PdfPosition,
-        primitives::{
-            PaintMode, PathConstructionOperators, PathPaintOperationKeys, Polygon, StraightLine,
-            WindingOrder,
-        },
+        OperationWriter, PdfPosition,
+        primitives::{PathConstructionOperators, PathSegment, SubPath},
         size::Size,
-        styles::write_with_style,
     },
-    units::{Pt, UnitType},
-    utils::copy_into,
+    units::Pt,
 };
-/// A rectangle drawn with the `re` operator and then filled, stroked, or used as a clip.
+
+use super::{KAPPA, Shape, ShapePaint, impl_shape};
+
+/// A rectangular area: a lower-left corner and a size.
 ///
-/// Colors come from [`style`](Self::style) when it is set, otherwise from the current
-/// graphics state, for example a [`GraphicsGroup`](crate::graphics::GraphicsGroup)'s style.
-#[derive(Debug, Default, PartialEq, Clone)]
-pub struct PaintedRect<U = Pt> {
-    /// Lower left corner of the rectangle
-    pub position: PdfPosition<U>,
-    /// Width and height of the rectangle.
-    pub size: Size<U>,
-    /// Winding rule used when filling or clipping.
-    pub winding_order: WindingOrder,
-    /// Whether the rectangle is filled, stroked, both, or used as a clip.
-    ///
-    /// When `None`, the mode follows the colors set on [`style`](Self::style), falling back
-    /// to [`PaintMode::Fill`].
-    pub paint_mode: Option<PaintMode>,
-    /// Style applied to this rectangle only.
-    pub style: Option<GraphicStyle>,
-}
-
-impl<U> From<(PdfPosition<U>, Size<U>)> for PaintedRect<U>
-where
-    U: Default,
-{
-    fn from((position, size): (PdfPosition<U>, Size<U>)) -> Self {
-        Self {
-            position,
-            size,
-            ..Default::default()
-        }
-    }
-}
-
-impl PaintedRect {
-    /// Creates a filled rectangle whose lower-left corner is at `(x, y)`.
-    pub fn new(x: Pt, y: Pt, width: Pt, height: Pt) -> Self {
-        let position = PdfPosition { x, y };
-        let size = Size { width, height };
-        Self {
-            position,
-            size,
-            ..Default::default()
-        }
-    }
-    /// Sets the paint mode.
-    pub fn with_mode(mut self, mode: PaintMode) -> Self {
-        self.paint_mode = Some(mode);
-        self
-    }
-    /// Sets the style for this rectangle.
-    pub fn with_style(mut self, style: GraphicStyle) -> Self {
-        self.style = Some(style);
-        self
-    }
-    /// The paint mode used when drawing.
-    pub fn effective_paint_mode(&self) -> PaintMode {
-        self.paint_mode
-            .or_else(|| self.style.as_ref().and_then(GraphicStyle::paint_mode))
-            .unwrap_or_default()
-    }
-    /// Sets the winding rule.
-    pub fn with_winding_order(mut self, order: WindingOrder) -> Self {
-        self.winding_order = order;
-        self
-    }
-    /// Creates a new rectangle with the center point being the center of the rectangle.
-    ///
-    /// Then it calculates the rest of the points based on the center point and the width and height.
-    pub fn new_rectangle(width: Pt, height: Pt, center_point: PdfPosition) -> Self {
-        let PdfPosition { x, y } = center_point;
-
-        let position = PdfPosition {
-            x: x - width / 2f32.pt(),
-            y: y - height / 2f32.pt(),
-        };
-        let size = Size { width, height };
-        Self {
-            position,
-            size,
-            ..Default::default()
-        }
-    }
-    /// Creates a filled square of side `size` centered on `center_point`.
-    pub fn new_square(size: Pt, center_point: PdfPosition) -> Self {
-        let PdfPosition { x, y } = center_point;
-        let position = PdfPosition {
-            x: x - size / 2f32.pt(),
-            y: y - size / 2f32.pt(),
-        };
-        let size = Size {
-            width: size,
-            height: size,
-        };
-        Self {
-            position,
-            size,
-            ..Default::default()
-        }
-    }
-}
-
-impl PdfObjectType for PaintedRect {
-    fn write(
-        self,
-        resources: &crate::document::PdfResources,
-        writer: &mut OperationWriter,
-    ) -> Result<(), crate::TuxPdfError> {
-        let paint_mode = self.effective_paint_mode();
-        let Size { width, height } = self.size;
-        let PdfPosition { x, y } = self.position;
-        write_with_style(self.style.as_ref(), resources, writer, |writer| {
-            writer.add_operation(
-                PathConstructionOperators::PathRectangle,
-                vec![x.into(), y.into(), width.into(), height.into()],
-            );
-            writer.add_operation(paint_mode.operation_key(self.winding_order), vec![]);
-            writer.add_operation(PathPaintOperationKeys::PathPaintEnd, vec![]);
-            Ok(())
-        })
-    }
-}
-/// A rectangle that does not have any fill just an outline
-///
-/// Also used for page boundary boxes such as the media box.
+/// This is geometry only, used for page boxes, form widget areas, and `XObject` bounding
+/// boxes. To draw one, convert it into a [`Rectangle`].
 #[derive(Debug, Default, PartialEq, Clone, Copy)]
-pub struct OutlineRect<U = Pt> {
+pub struct Rect<U = Pt> {
     /// Lower-left corner of the rectangle.
     pub position: PdfPosition<U>,
     /// Width and height of the rectangle.
     pub size: Size<U>,
 }
-impl PdfObjectType for OutlineRect {
-    fn write(
-        self,
-        resources: &crate::document::PdfResources,
-        writer: &mut OperationWriter,
-    ) -> Result<(), crate::TuxPdfError> {
-        let line: StraightLine = self.into();
-        line.write(resources, writer)
-    }
-}
-impl OutlineRect {
+impl Rect {
     /// Creates a rectangle anchored at `position` as its lower-left corner.
     pub fn new_from_bottom_left(position: impl Into<PdfPosition>, size: impl Into<Size>) -> Self {
-        let size = size.into();
-
-        let position = position.into();
-        Self { position, size }
-    }
-    /// Returns a copy of the rectangle, for use as a page media box.
-    pub fn media_box(&self) -> OutlineRect {
-        *self
-    }
-    /// Creates a rectangle where the squares center is the `center_point`
-    pub fn new_square(size: Pt, center_point: PdfPosition) -> Self {
-        let PdfPosition { x, y } = center_point;
-        let position = PdfPosition {
-            x: x - size / 2f32.pt(),
-            y: y - size / 2f32.pt(),
-        };
-        let size = Size {
-            width: size,
-            height: size,
-        };
-        Self { position, size }
-    }
-}
-copy_into!(OutlineRect => StraightLine);
-impl From<OutlineRect> for StraightLine {
-    fn from(rect: OutlineRect) -> Self {
-        let (start, points) = rect.gen_points_and_start();
-        StraightLine {
-            start,
-            points,
-            is_closed: true,
-            style: None,
-        }
-    }
-}
-copy_into!(OutlineRect => Polygon);
-impl From<OutlineRect> for Polygon {
-    fn from(rect: OutlineRect) -> Self {
-        let points = gen_points_from_position_and_size(rect.position, rect.size)
-            .into_iter()
-            .map(|point| (point, false))
-            .collect();
-        Polygon {
-            rings: vec![points],
-            mode: PaintMode::Fill,
-            winding_order: WindingOrder::NonZero,
-        }
-    }
-}
-
-impl<U> OutlineRect<U> {
-    /// Returns [`position`](Self::position).
-    pub fn lower_left(&self) -> PdfPosition<U>
-    where
-        U: Copy,
-    {
-        self.position
-    }
-
-    /// Returns `position + size`.
-    pub fn upper_right(&self) -> PdfPosition<U>
-    where
-        U: Copy + std::ops::Add<Output = U>,
-    {
-        let PdfPosition { x, y } = self.position;
-        let Size { width, height } = self.size;
-        PdfPosition {
-            x: x + width,
-            y: y + height,
-        }
-    }
-    /// Creates a rectangle of the given size anchored at the origin.
-    pub fn from_wh(width: U, height: U) -> Self
-    where
-        U: Default,
-    {
-        let size = Size { width, height };
         Self {
-            position: PdfPosition::default(),
-            size,
+            position: position.into(),
+            size: size.into(),
         }
     }
-
-    fn gen_points_and_start(&self) -> (PdfPosition<U>, Vec<PdfPosition<U>>)
-    where
-        U: Copy + Sub<Output = U> + Add<Output = U> + Default,
-    {
-        gen_start_and_points_from_position_and_size(self.position, self.size)
-    }
-}
-
-impl OutlineRect {
     /// Returns `[llx, lly, urx, ury]`, each rounded to the nearest integer.
     pub fn to_array(&self) -> Vec<Object> {
         let PdfPosition { x, y } = self.position;
@@ -264,97 +44,322 @@ impl OutlineRect {
         ]
     }
 }
+impl<U> Rect<U> {
+    /// Creates a rectangle of `size` whose center is `center`.
+    pub fn centered(center: PdfPosition<U>, size: Size<U>) -> Self
+    where
+        U: Copy + Sub<Output = U> + Div<f32, Output = U>,
+    {
+        Self {
+            position: PdfPosition {
+                x: center.x - size.width / 2.0,
+                y: center.y - size.height / 2.0,
+            },
+            size,
+        }
+    }
+    /// Creates a rectangle of the given size anchored at the origin.
+    pub fn from_wh(width: U, height: U) -> Self
+    where
+        U: Default,
+    {
+        Self {
+            position: PdfPosition::default(),
+            size: Size { width, height },
+        }
+    }
+    /// Returns [`position`](Self::position).
+    pub fn lower_left(&self) -> PdfPosition<U>
+    where
+        U: Copy,
+    {
+        self.position
+    }
+    /// Returns `position + size`.
+    pub fn upper_right(&self) -> PdfPosition<U>
+    where
+        U: Copy + Add<Output = U>,
+    {
+        let PdfPosition { x, y } = self.position;
+        let Size { width, height } = self.size;
+        PdfPosition {
+            x: x + width,
+            y: y + height,
+        }
+    }
+    /// Returns the center point.
+    pub fn center(&self) -> PdfPosition<U>
+    where
+        U: Copy + Add<Output = U> + Div<f32, Output = U>,
+    {
+        let PdfPosition { x, y } = self.position;
+        let Size { width, height } = self.size;
+        PdfPosition {
+            x: x + width / 2.0,
+            y: y + height / 2.0,
+        }
+    }
+}
 
-impl<U> From<OutlineRect<U>> for Object
+impl<U> From<Rect<U>> for Object
 where
     U: Into<Object> + Add<Output = U> + Copy,
 {
-    fn from(rect: OutlineRect<U>) -> Self {
+    fn from(rect: Rect<U>) -> Self {
         Object::Array(rect.into())
     }
 }
 
-impl<U, T> From<OutlineRect<U>> for Vec<T>
+impl<U, T> From<Rect<U>> for Vec<T>
 where
     U: Into<T> + Add<Output = U> + Copy,
 {
-    fn from(value: OutlineRect<U>) -> Self {
+    fn from(value: Rect<U>) -> Self {
         let PdfPosition { x, y } = value.position;
         let Size { width, height } = value.size;
         vec![x.into(), y.into(), (x + width).into(), (y + height).into()]
     }
 }
 
-fn gen_start_and_points_from_position_and_size<U>(
-    position: PdfPosition<U>,
-    size: Size<U>,
-) -> (PdfPosition<U>, Vec<PdfPosition<U>>)
-where
-    U: Copy + Sub<Output = U> + Add<Output = U> + Default,
-{
-    let PdfPosition { x, y } = position;
-    let Size { width, height } = size;
-    let top = y + height;
-    let bottom = y;
-    let left = x;
-    let right = x + width;
-
-    let tl = PdfPosition { x: left, y: top };
-    let tr = PdfPosition { x: right, y: top };
-    let br = PdfPosition {
-        x: right,
-        y: bottom,
-    };
-    let bl = PdfPosition { x: left, y: bottom };
-    (tl, vec![tr, br, bl])
+/// A rectangle, optionally with rounded corners.
+///
+/// Sharp rectangles are written with the `re` operator.
+#[derive(Debug, Default, PartialEq, Clone)]
+pub struct Rectangle {
+    /// The area the rectangle covers.
+    pub rect: Rect,
+    /// Radius of each corner. Clamped to half the shorter side when drawn.
+    pub corner_radius: Pt,
+    /// How the rectangle is painted.
+    pub paint: ShapePaint,
 }
-fn gen_points_from_position_and_size<U>(
-    position: PdfPosition<U>,
-    size: Size<U>,
-) -> Vec<PdfPosition<U>>
-where
-    U: Copy + Sub<Output = U> + Add<Output = U> + Default,
-{
-    let PdfPosition { x, y } = position;
-    let Size { width, height } = size;
-    let top = y + height;
-    let bottom = y;
-    let left = x;
-    let right = x + width;
+impl_shape!(Rectangle);
 
-    let tl = PdfPosition { x: left, y: top };
-    let tr = PdfPosition { x: right, y: top };
-    let br = PdfPosition {
-        x: right,
-        y: bottom,
-    };
-    let bl = PdfPosition { x: left, y: bottom };
-    vec![tl, tr, br, bl]
+impl From<Rect> for Rectangle {
+    fn from(rect: Rect) -> Self {
+        Self {
+            rect,
+            ..Default::default()
+        }
+    }
 }
+impl From<(PdfPosition, Size)> for Rectangle {
+    fn from((position, size): (PdfPosition, Size)) -> Self {
+        Rect { position, size }.into()
+    }
+}
+
+impl Rectangle {
+    /// Creates a rectangle whose lower-left corner is at `(x, y)`.
+    pub fn new(x: Pt, y: Pt, width: Pt, height: Pt) -> Self {
+        Rect {
+            position: PdfPosition { x, y },
+            size: Size { width, height },
+        }
+        .into()
+    }
+    /// Creates a rectangle of `width` by `height` centered on `center`.
+    pub fn centered(center: PdfPosition, width: Pt, height: Pt) -> Self {
+        Rect::centered(center, Size { width, height }).into()
+    }
+    /// Creates a square of side `size` centered on `center`.
+    pub fn square(center: PdfPosition, size: Pt) -> Self {
+        Self::centered(center, size, size)
+    }
+    /// Rounds the corners with `radius`.
+    pub fn with_corner_radius(mut self, radius: Pt) -> Self {
+        self.corner_radius = radius;
+        self
+    }
+    /// The corner radius actually drawn: never negative, and at most half the shorter side.
+    pub fn effective_corner_radius(&self) -> Pt {
+        let Size { width, height } = self.rect.size;
+        let max = Pt(width.0.abs().min(height.0.abs()) / 2.0);
+        self.corner_radius.max(Pt(0.0)).min(max)
+    }
+}
+
+impl Shape for Rectangle {
+    fn paint(&self) -> &ShapePaint {
+        &self.paint
+    }
+    fn paint_mut(&mut self) -> &mut ShapePaint {
+        &mut self.paint
+    }
+    fn subpaths(&self) -> Vec<SubPath> {
+        let PdfPosition { x: x0, y: y0 } = self.rect.position;
+        let PdfPosition { x: x1, y: y1 } = self.rect.upper_right();
+        let r = self.effective_corner_radius();
+        let p = PdfPosition::new;
+        if r == Pt(0.0) {
+            let subpath = SubPath::closed_polyline([p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)]);
+            return subpath.into_iter().collect();
+        }
+        let k = r * (1.0 - KAPPA);
+        let corner = |control1, control2, end| PathSegment::CurveTo {
+            control1,
+            control2,
+            end,
+        };
+        vec![SubPath {
+            start: p(x0 + r, y0),
+            segments: vec![
+                PathSegment::LineTo(p(x1 - r, y0)),
+                corner(p(x1 - k, y0), p(x1, y0 + k), p(x1, y0 + r)),
+                PathSegment::LineTo(p(x1, y1 - r)),
+                corner(p(x1, y1 - k), p(x1 - k, y1), p(x1 - r, y1)),
+                PathSegment::LineTo(p(x0 + r, y1)),
+                corner(p(x0 + k, y1), p(x0, y1 - k), p(x0, y1 - r)),
+                PathSegment::LineTo(p(x0, y0 + r)),
+                corner(p(x0, y0 + k), p(x0 + k, y0), p(x0 + r, y0)),
+            ],
+            closed: true,
+        }]
+    }
+    fn is_empty(&self) -> bool {
+        false
+    }
+    fn write_path(&self, writer: &mut OperationWriter) {
+        if self.effective_corner_radius() == Pt(0.0) {
+            let Rect { position, size } = self.rect;
+            writer.add_operation(
+                PathConstructionOperators::PathRectangle,
+                vec![
+                    position.x.into(),
+                    position.y.into(),
+                    size.width.into(),
+                    size.height.into(),
+                ],
+            );
+        } else {
+            for subpath in self.subpaths() {
+                subpath.write(writer);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::units::UnitType;
+    use crate::{
+        graphics::{
+            GraphicStyle,
+            color::BLACK_RGB,
+            primitives::{PaintMode, WindingOrder},
+            shapes::test_helpers::{floats, names, ops},
+        },
+        units::UnitType,
+    };
 
-    fn rect() -> OutlineRect {
-        OutlineRect::new_from_bottom_left((10f32.pt(), 20f32.pt()), (30f32.pt(), 40f32.pt()))
-    }
-
-    #[test]
-    fn outline_extends_up_from_position() {
-        let (start, points) = rect().gen_points_and_start();
-        let ys: Vec<f32> = std::iter::once(start)
-            .chain(points)
-            .map(|p| p.y.0)
-            .collect();
-        assert_eq!(ys.iter().cloned().fold(f32::MAX, f32::min), 20.0);
-        assert_eq!(ys.iter().cloned().fold(f32::MIN, f32::max), 60.0);
+    fn rect() -> Rect {
+        Rect::new_from_bottom_left((10f32.pt(), 20f32.pt()), (30f32.pt(), 40f32.pt()))
     }
 
     #[test]
     fn to_array_is_lower_left_upper_right() {
-        let arr = rect().to_array();
         let expected: Vec<Object> = vec![10i64.into(), 20i64.into(), 40i64.into(), 60i64.into()];
-        assert_eq!(arr, expected);
+        assert_eq!(rect().to_array(), expected);
+    }
+
+    #[test]
+    fn corners_and_center() {
+        let r = rect();
+        assert_eq!(r.lower_left(), PdfPosition::new(Pt(10.0), Pt(20.0)));
+        assert_eq!(r.upper_right(), PdfPosition::new(Pt(40.0), Pt(60.0)));
+        assert_eq!(r.center(), PdfPosition::new(Pt(25.0), Pt(40.0)));
+    }
+
+    #[test]
+    fn centered_round_trips() {
+        let center = PdfPosition::new(Pt(100.0), Pt(50.0));
+        let r = Rect::centered(center, Size::new(Pt(20.0), Pt(10.0)));
+        assert_eq!(r.position, PdfPosition::new(Pt(90.0), Pt(45.0)));
+        assert_eq!(r.center(), center);
+    }
+
+    #[test]
+    fn sharp_rectangle_uses_re() {
+        let ops = ops(Rectangle::new(Pt(1.0), Pt(2.0), Pt(3.0), Pt(4.0)));
+        assert_eq!(ops.len(), 2);
+        assert_eq!(ops[0].0, "re");
+        assert_eq!(floats(&ops[0].1), [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(ops[1].0, "f");
+    }
+
+    #[test]
+    fn rounded_rectangle_uses_four_curves() {
+        let rounded =
+            Rectangle::new(Pt(0.0), Pt(0.0), Pt(100.0), Pt(50.0)).with_corner_radius(Pt(10.0));
+        let names = names(rounded);
+        assert_eq!(names.iter().filter(|n| *n == "c").count(), 4);
+        assert_eq!(names.iter().filter(|n| *n == "l").count(), 4);
+        assert_eq!(names.first().map(String::as_str), Some("m"));
+        assert_eq!(&names[names.len() - 2..], ["h", "f"]);
+    }
+
+    #[test]
+    fn rounded_rectangle_stays_inside_its_rect() {
+        let rounded =
+            Rectangle::new(Pt(0.0), Pt(0.0), Pt(100.0), Pt(50.0)).with_corner_radius(Pt(10.0));
+        for subpath in rounded.subpaths() {
+            for segment in subpath.segments {
+                let end = segment.end();
+                assert!((0.0..=100.0).contains(&end.x.0) && (0.0..=50.0).contains(&end.y.0));
+            }
+        }
+    }
+
+    #[test]
+    fn corner_radius_is_clamped() {
+        let r = Rectangle::new(Pt(0.0), Pt(0.0), Pt(100.0), Pt(40.0));
+        assert_eq!(
+            r.clone()
+                .with_corner_radius(Pt(500.0))
+                .effective_corner_radius(),
+            Pt(20.0)
+        );
+        assert_eq!(
+            r.clone()
+                .with_corner_radius(Pt(-5.0))
+                .effective_corner_radius(),
+            Pt(0.0)
+        );
+        assert_eq!(names(r.with_corner_radius(Pt(-5.0)))[0], "re");
+    }
+
+    #[test]
+    fn square_and_centered() {
+        let center = PdfPosition::new(Pt(50.0), Pt(50.0));
+        let square = Rectangle::square(center, Pt(10.0));
+        assert_eq!(square.rect.position, PdfPosition::new(Pt(45.0), Pt(45.0)));
+        assert_eq!(square.rect.size, Size::new(Pt(10.0), Pt(10.0)));
+    }
+
+    #[test]
+    fn every_paint_mode() {
+        let base = || Rectangle::new(Pt(0.0), Pt(0.0), Pt(1.0), Pt(1.0));
+        let cases = [
+            (PaintMode::Fill, WindingOrder::EvenOdd, vec!["re", "f*"]),
+            (PaintMode::Stroke, WindingOrder::NonZero, vec!["re", "S"]),
+            (
+                PaintMode::FillStroke,
+                WindingOrder::NonZero,
+                vec!["re", "B"],
+            ),
+            (PaintMode::Clip, WindingOrder::NonZero, vec!["re", "W", "n"]),
+        ];
+        for (mode, winding, expected) in cases {
+            let names = names(base().with_mode(mode).with_winding_order(winding));
+            assert_eq!(names, expected, "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn style_wraps_and_picks_mode() {
+        let rect = Rectangle::new(Pt(0.0), Pt(0.0), Pt(1.0), Pt(1.0))
+            .with_style(GraphicStyle::stroke(BLACK_RGB, Pt(2.0)));
+        assert_eq!(rect.effective_paint_mode(), PaintMode::Stroke);
+        assert_eq!(names(rect), ["q", "w", "RG", "re", "S", "Q"]);
     }
 }

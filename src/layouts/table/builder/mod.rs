@@ -7,7 +7,7 @@ pub use types::*;
 use crate::{
     graphics::{
         GraphicItems, GraphicStyle, GraphicsGroup, PdfPosition, primitives::PaintMode,
-        shapes::PaintedRect, size::Size,
+        shapes::Rectangle, size::Size,
     },
     utils::{IsEmpty, Merge},
 };
@@ -101,13 +101,9 @@ impl TableLayout {
         };
         // A style with only a width still draws the border in the current stroke color.
         let paint_mode = style.paint_mode().unwrap_or(PaintMode::Stroke);
-        let outline = PaintedRect {
-            position,
-            size: self.final_size,
-            paint_mode: Some(paint_mode),
-            style: Some(style),
-            ..Default::default()
-        };
+        let outline = Rectangle::from((position, self.final_size))
+            .with_mode(paint_mode)
+            .with_style(style);
         debug!(?outline, "Rendering Table Outline");
         Some(outline.into())
     }
@@ -120,18 +116,13 @@ impl TableLayout {
                 (Some(style), None) | (None, Some(style)) => style.clone(),
                 (None, None) => continue,
             };
-            let row_rect = PaintedRect {
-                position: PdfPosition {
-                    x: self.start.x,
-                    y: row.border_line_y,
-                },
-                size: Size {
-                    width: self.final_size.width,
-                    height: row.height,
-                },
-                style: Some(style),
-                ..Default::default()
-            };
+            let row_rect = Rectangle::new(
+                self.start.x,
+                row.border_line_y,
+                self.final_size.width,
+                row.height,
+            )
+            .with_style(style);
             debug!(?row_rect, "Rendering Row");
             rows.push(row_rect.into());
         }
@@ -164,19 +155,9 @@ impl TableLayout {
                     continue;
                 };
                 let paint_mode = style.paint_mode().unwrap_or(PaintMode::Stroke);
-                let cell = PaintedRect {
-                    position: PdfPosition {
-                        x: column.x,
-                        y: row.border_line_y,
-                    },
-                    size: Size {
-                        width: column.width,
-                        height: row.height,
-                    },
-                    paint_mode: Some(paint_mode),
-                    style: Some(style),
-                    ..Default::default()
-                };
+                let cell = Rectangle::new(column.x, row.border_line_y, column.width, row.height)
+                    .with_mode(paint_mode)
+                    .with_style(style);
                 cells.push(cell.into());
             }
         }

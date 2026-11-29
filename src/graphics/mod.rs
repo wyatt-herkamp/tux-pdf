@@ -9,7 +9,6 @@ pub mod primitives;
 pub use group::*;
 use tux_pdf_low::types::Object;
 mod ops;
-/// Rectangles and other closed shapes.
 pub mod shapes;
 use std::fmt::Debug;
 /// Graphics state styling (line width, dash pattern, colors) and margin/padding.

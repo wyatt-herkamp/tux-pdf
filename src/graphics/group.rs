@@ -5,13 +5,14 @@ use crate::{TuxPdfError, document::PdfResources};
 use super::{
     GraphicStyle, OperationKeys, OperationWriter, PdfObject, PdfObjectType,
     primitives::{Line, StraightLine},
-    shapes::{OutlineRect, PaintedRect},
+    shapes::{Circle, Ellipse, Path, Polygon, Rectangle, Triangle},
 };
 
-/// By default every graphic item you add to be rendered will end with a call to restore the graphics state.
+/// Items drawn inside one saved graphics state (`q` ... `Q`), sharing the group's style.
 ///
-/// By putting them all in a graphics group, you can avoid this by calling `restore` only once at the end of the group.
-/// allowing them to share the same graphics state.
+/// Items with their own style are still isolated from each other. A shape painted with
+/// [`PaintMode::Clip`](super::primitives::PaintMode::Clip) clips every item after it in the
+/// group, and the clip ends with the group.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct GraphicsGroup {
     /// Style applied once at the start of the group and shared by every item.
@@ -81,9 +82,7 @@ impl PdfObjectType for GraphicsGroup {
             style.write(resources, writer)?;
         }
         for item in self.items {
-            writer.add_operation(OperationKeys::SaveGraphicsState, vec![]);
             item.write(resources, writer)?;
-            writer.add_operation(OperationKeys::RestoreGraphicsState, vec![]);
         }
         writer.add_operation(OperationKeys::RestoreGraphicsState, vec![]);
         if marked_session {
@@ -100,10 +99,18 @@ pub enum GraphicItems {
     StraightLine(StraightLine),
     /// A line that can contain Bézier curves.
     Line(Line),
-    /// A filled and/or stroked rectangle.
-    Rectangle(PaintedRect),
-    /// A stroked rectangle outline.
-    OutlineRectangle(OutlineRect),
+    /// A general path of lines and curves.
+    Path(Path),
+    /// A rectangle, optionally with rounded corners.
+    Rectangle(Rectangle),
+    /// A circle.
+    Circle(Circle),
+    /// An ellipse.
+    Ellipse(Ellipse),
+    /// A triangle.
+    Triangle(Triangle),
+    /// A polygon, possibly with holes.
+    Polygon(Polygon),
     /// A nested group.
     Group(GraphicsGroup),
 }
@@ -125,8 +132,12 @@ impl PdfObjectType for GraphicItems {
         match self {
             GraphicItems::StraightLine(line) => line.write(resources, writer),
             GraphicItems::Line(line) => line.write(resources, writer),
+            GraphicItems::Path(path) => path.write(resources, writer),
             GraphicItems::Rectangle(rect) => rect.write(resources, writer),
-            GraphicItems::OutlineRectangle(rect) => rect.write(resources, writer),
+            GraphicItems::Circle(circle) => circle.write(resources, writer),
+            GraphicItems::Ellipse(ellipse) => ellipse.write(resources, writer),
+            GraphicItems::Triangle(triangle) => triangle.write(resources, writer),
+            GraphicItems::Polygon(polygon) => polygon.write(resources, writer),
             GraphicItems::Group(group) => group.write(resources, writer),
         }
     }

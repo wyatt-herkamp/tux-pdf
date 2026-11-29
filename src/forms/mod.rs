@@ -9,7 +9,7 @@
 //! use tux_pdf::{
 //!     document::PdfDocument,
 //!     forms::{CheckBox, FieldBuilder, RadioGroup, TextField},
-//!     graphics::shapes::OutlineRect,
+//!     graphics::shapes::Rect,
 //!     page::{PdfPage, page_sizes::A4},
 //!     units::UnitType,
 //! };
@@ -18,7 +18,7 @@
 //! let mut doc = PdfDocument::new("Order form");
 //! let mut page = PdfPage::new_from_page_size(A4);
 //! let rect = |x: f32, y: f32, w: f32, h: f32| {
-//!     OutlineRect::new_from_bottom_left((x.pt(), y.pt()), (w.pt(), h.pt()))
+//!     Rect::new_from_bottom_left((x.pt(), y.pt()), (w.pt(), h.pt()))
 //! };
 //!
 //! page.add_field(

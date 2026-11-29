@@ -5,7 +5,7 @@ use tux_pdf::{
     graphics::{
         GraphicStyle, GraphicsGroup, LayerType,
         color::{Cmyk, Color, SpotColor},
-        shapes::PaintedRect,
+        shapes::Rectangle,
     },
     page::{PdfPage, page_sizes::A4},
     units::UnitType,
@@ -14,7 +14,7 @@ mod test_utils;
 
 fn filled_rect(x: f32, y: f32, fill: Color) -> GraphicsGroup {
     GraphicsGroup {
-        items: vec![PaintedRect::new(x.pt(), y.pt(), 100f32.pt(), 100f32.pt()).into()],
+        items: vec![Rectangle::new(x.pt(), y.pt(), 100f32.pt(), 100f32.pt()).into()],
         style: Some(GraphicStyle {
             fill_color: Some(fill),
             ..Default::default()
@@ -85,8 +85,8 @@ fn form_xobject_drawn_twice() -> anyhow::Result<()> {
     use tux_pdf::{
         document::{BuiltinFont, FormXObject},
         graphics::{
-            PdfPosition, TextBlock, form::PdfForm, primitives::ctm::CurTransMat,
-            shapes::OutlineRect, text::TextStyle,
+            PdfPosition, TextBlock, form::PdfForm, primitives::ctm::CurTransMat, shapes::Rect,
+            text::TextStyle,
         },
     };
     let mut doc = create_test_document("form_xobject");
@@ -95,7 +95,7 @@ fn form_xobject_drawn_twice() -> anyhow::Result<()> {
         .fonts
         .register_builtin_font(BuiltinFont::Helvetica);
 
-    let mut form = FormXObject::new(OutlineRect::new_from_bottom_left(
+    let mut form = FormXObject::new(Rect::new_from_bottom_left(
         (0f32.pt(), 0f32.pt()),
         (150f32.pt(), 120f32.pt()),
     ));

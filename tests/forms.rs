@@ -11,7 +11,7 @@ use tux_pdf::{
     graphics::{
         LayerType, PdfPosition, TextBlock,
         color::{BLUE_RGB, Color, Rgb},
-        shapes::OutlineRect,
+        shapes::Rect,
         text::TextStyle,
     },
     page::{PdfPage, page_sizes::A4},
@@ -19,8 +19,8 @@ use tux_pdf::{
 };
 mod test_utils;
 
-fn rect(x: f32, y: f32, width: f32, height: f32) -> OutlineRect {
-    OutlineRect::new_from_bottom_left((x.pt(), y.pt()), (width.pt(), height.pt()))
+fn rect(x: f32, y: f32, width: f32, height: f32) -> Rect {
+    Rect::new_from_bottom_left((x.pt(), y.pt()), (width.pt(), height.pt()))
 }
 
 fn label(page: &mut PdfPage, font: &FontRef, text: &str, x: f32, y: f32) -> anyhow::Result<()> {

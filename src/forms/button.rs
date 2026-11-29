@@ -2,7 +2,7 @@ use crate::{
     document::{FontRef, types::PdfAction},
     graphics::{
         color::{BLACK_RGB, Color, Greyscale},
-        shapes::OutlineRect,
+        shapes::Rect,
     },
     units::Pt,
 };
@@ -193,7 +193,7 @@ pub struct PushButton {
 }
 impl PushButton {
     /// Creates a button labelled `caption`.
-    pub fn new(name: impl Into<String>, rect: OutlineRect, caption: impl Into<String>) -> Self {
+    pub fn new(name: impl Into<String>, rect: Rect, caption: impl Into<String>) -> Self {
         Self {
             options: FieldOptions::new(name),
             widget: WidgetStyle::new(rect)

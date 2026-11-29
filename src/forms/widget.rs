@@ -7,7 +7,7 @@ use crate::{
     document::{BuiltinFont, FontRef},
     graphics::{
         color::{BLACK_RGB, Color},
-        shapes::OutlineRect,
+        shapes::Rect,
     },
     units::{Pt, UnitType},
 };
@@ -43,7 +43,7 @@ impl BorderStyle {
 #[derive(Debug, Clone, PartialEq)]
 pub struct WidgetStyle {
     /// The widget's position and size on the page, in page coordinates.
-    pub rect: OutlineRect,
+    pub rect: Rect,
     /// Border (stroke) color. `None` draws no border.
     pub stroke_color: Option<Color>,
     /// Background (fill) color. `None` leaves the background transparent.
@@ -55,7 +55,7 @@ pub struct WidgetStyle {
 }
 impl WidgetStyle {
     /// A widget at `rect` with a 1pt solid black border and no background.
-    pub fn new(rect: OutlineRect) -> Self {
+    pub fn new(rect: Rect) -> Self {
         Self {
             rect,
             stroke_color: Some(BLACK_RGB),
@@ -133,8 +133,8 @@ impl WidgetStyle {
         mk
     }
 }
-impl From<OutlineRect> for WidgetStyle {
-    fn from(rect: OutlineRect) -> Self {
+impl From<Rect> for WidgetStyle {
+    fn from(rect: Rect) -> Self {
         Self::new(rect)
     }
 }

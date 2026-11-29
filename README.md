@@ -49,6 +49,19 @@ All features are enabled by default.
 - `svg`: rasterizes SVG emoji glyphs with [`resvg`](https://github.com/linebender/resvg).
 - `taffy`: flex and grid layouts through `layouts::taffy_layout`.
 - `export-taffy`: re-exports the `taffy` crate as `layouts::taffy_crate`.
+- `os-rng`: generates resource IDs from OS entropy through `getrandom`. Without it, IDs come from a process-local counter, which is enough to keep them unique.
+
+### WebAssembly
+
+`wasm32-wasip1` and `wasm32-wasip2` work with the default features.
+
+On `wasm32-unknown-unknown`, either turn off `os-rng`:
+
+```toml
+tux-pdf = { version = "0.1", default-features = false, features = ["svg", "taffy"] }
+```
+
+or keep it and enable [getrandom's `wasm_js` backend](https://docs.rs/getrandom/#webassembly-support) in your own crate. Write output with `PdfDocument::save_to` into any `std::io::Write`, such as a `Vec<u8>`. Call `PdfDocument::set_deterministic_seed` when you need reproducible output.
 
 ### Workspace
 

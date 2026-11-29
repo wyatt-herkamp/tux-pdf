@@ -58,7 +58,7 @@ impl EmojiRenderMode {
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct EmojiGlyphCache {
     /// Maps `(font_name, glyph_id)` to the `XObjectId` of the rasterized image.
-    pub(crate) cache: ahash::HashMap<(String, u16), XObjectId>,
+    pub(crate) cache: rustc_hash::FxHashMap<(String, u16), XObjectId>,
 }
 impl EmojiGlyphCache {
     /// Returns the image for a glyph, if it has been rasterized.

@@ -4,8 +4,9 @@ use rand::{Rng, RngExt, SeedableRng, distr::Alphanumeric, rngs::StdRng};
 
 /// Source of randomness for resource IDs.
 ///
-/// Unseeded, it draws from the thread RNG. Seeded, ID generation is reproducible so identical
-/// documents produce byte-identical PDFs.
+/// Unseeded, it draws from the thread RNG when the `os-rng` feature is enabled, or from a
+/// process-local counter-seeded RNG otherwise (e.g. on `wasm32-unknown-unknown`). Seeded, ID
+/// generation is reproducible so identical documents produce byte-identical PDFs.
 #[derive(Default)]
 pub struct IdRng(Mutex<Option<StdRng>>);
 
@@ -23,7 +24,7 @@ impl IdRng {
     pub(crate) fn random_string(&self, length: usize) -> String {
         match self.lock().as_mut() {
             Some(rng) => sample_string(rng, length),
-            None => sample_string(&mut rand::rng(), length),
+            None => sample_string(&mut fallback_rng(), length),
         }
     }
 }
@@ -61,7 +62,22 @@ impl PartialEq for IdRng {
     }
 }
 
-/// Returns a string of `length` random alphanumeric characters from the thread RNG.
+/// Returns a string of `length` random alphanumeric characters from the unseeded RNG.
 pub(crate) fn random_character_string(length: usize) -> String {
-    sample_string(&mut rand::rng(), length)
+    sample_string(&mut fallback_rng(), length)
+}
+
+#[cfg(feature = "os-rng")]
+fn fallback_rng() -> impl Rng {
+    rand::rng()
+}
+
+/// Without OS entropy, IDs only need to differ between calls; resource registration already
+/// resolves collisions within a document.
+#[cfg(not(feature = "os-rng"))]
+fn fallback_rng() -> impl Rng {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    StdRng::seed_from_u64(n ^ 0x9E37_79B9_7F4A_7C15)
 }

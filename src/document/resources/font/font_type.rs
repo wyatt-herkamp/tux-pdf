@@ -1,5 +1,5 @@
-use ahash::{HashMap, HashMapExt};
 use derive_more::derive::From;
+use rustc_hash::FxHashMap as HashMap;
 
 use skrifa::{
     FontRef, GlyphId, MetadataProvider, Tag,
@@ -96,7 +96,8 @@ where
     }
     fn glyph_ids(&self) -> HashMap<u16, char> {
         let font = self.font_ref();
-        let mut map = HashMap::with_capacity(self.glyph_count().into());
+        let mut map =
+            HashMap::with_capacity_and_hasher(self.glyph_count().into(), Default::default());
         for (codepoint, gid) in font.charmap().mappings() {
             if let (Ok(gid), Some(ch)) = (u16::try_from(gid.to_u32()), char::from_u32(codepoint))
                 && gid > 0

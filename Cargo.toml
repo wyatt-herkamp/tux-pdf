@@ -38,7 +38,10 @@ tux-pdf-low = { path = "tux-pdf-low", version = "0.1.0" }
 serde = { version = "1", features = ["derive"] }
 thiserror.workspace = true
 
-rand = { version = "0.10" }
+rand = { version = "0.10", default-features = false, features = [
+    "std",
+    "std_rng",
+] }
 strum.workspace = true
 
 resvg = { version = "0.50", default-features = false, optional = true }
@@ -49,7 +52,6 @@ derive_builder = "0.20"
 tracing.workspace = true
 derive_more.workspace = true
 
-ahash = "0.8"
 rustc-hash = "2"
 
 taffy = { version = "0.16", optional = true }
@@ -67,6 +69,8 @@ image = { version = "0.25", default-features = false, features = [
     "jpeg",
 ] }
 [features]
-default = ["svg", "export-taffy", "taffy"]
+default = ["svg", "export-taffy", "taffy", "os-rng"]
 svg = ["resvg"]
 export-taffy = ["taffy"]
+# Seeds unseeded resource IDs from OS entropy. Disable for wasm32-unknown-unknown.
+os-rng = ["rand/thread_rng"]

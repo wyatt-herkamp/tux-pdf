@@ -40,6 +40,27 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --all-features
 
+  wasm:
+    name: wasm (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: wasm32-unknown-unknown
+            args: --no-default-features --features svg,taffy,export-taffy
+          - target: wasm32-wasip2
+            args: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo build --workspace --target ${{ matrix.target }} ${{ matrix.args }}
+
   deny:
     runs-on: ubuntu-latest
     steps:
